@@ -1,0 +1,36 @@
+diff --git a/components/bt/host/bluedroid/stack/smp/smp_act.c b/components/bt/host/bluedroid/stack/smp/smp_act.c
+index 2c868bb706b..e86ac4e41f6 100644
+--- a/components/bt/host/bluedroid/stack/smp/smp_act.c
++++ b/components/bt/host/bluedroid/stack/smp/smp_act.c
+@@ -1460,9 +1460,17 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
+ #endif  ///BLE_INCLUDED == TRUE
+ 
+         if (p_cb->le_secure_connections_mode_is_used) {
+-            /* In LE SC mode LTK is used instead of STK and has to be always saved */
+-            p_cb->local_i_key |= SMP_SEC_KEY_TYPE_ENC;
+-            p_cb->local_r_key |= SMP_SEC_KEY_TYPE_ENC;
++            /* In LE SC mode LTK is derived locally instead of exchanged in Phase 3,
++             * so arm SMP_SEC_KEY_TYPE_ENC only when both peers negotiated bonding
++             * (BT Core Spec Vol 3, Part H, §2.3.5.1 / §3.5.1). Saving PENC/LENC on a
++             * non-bonding SC session sets BTM_SEC_LE_LINK_KEY_KNOWN in BTM RAM without
++             * an NVS bond entry, causing subsequent connections to reuse the unbonded
++             * LTK via HCI_LE_Start_Encryption instead of pairing. */
++            if ((p_cb->peer_auth_req & SMP_AUTH_BOND) &&
++                    (p_cb->loc_auth_req & SMP_AUTH_BOND)) {
++                p_cb->local_i_key |= SMP_SEC_KEY_TYPE_ENC;
++                p_cb->local_r_key |= SMP_SEC_KEY_TYPE_ENC;
++            }
+ 
+             /* In LE SC mode LK is derived from LTK only if both sides request it */
+ #if (SMP_CTKD_INCLUDED == TRUE)
+@@ -1491,8 +1499,8 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
+                         "(i-initiator r-responder)\n",
+                         __func__, p_cb->local_i_key, p_cb->local_r_key);
+ 
+-        if (/*((p_cb->peer_auth_req & SMP_AUTH_BOND) ||
+-             (p_cb->loc_auth_req & SMP_AUTH_BOND)) &&*/
++        if (((p_cb->peer_auth_req & SMP_AUTH_BOND) &&
++             (p_cb->loc_auth_req & SMP_AUTH_BOND)) &&
+             (p_cb->local_i_key || p_cb->local_r_key)) {
+             smp_sm_event(p_cb, SMP_BOND_REQ_EVT, NULL);
+         } else {
