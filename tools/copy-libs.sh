@@ -877,3 +877,11 @@ done;
 # Add IDF versions to sdkconfig
 echo "#define CONFIG_ARDUINO_IDF_COMMIT \"$IDF_COMMIT\"" >> "$AR_SDK/$MEMCONF/include/sdkconfig.h"
 echo "#define CONFIG_ARDUINO_IDF_BRANCH \"$IDF_BRANCH\"" >> "$AR_SDK/$MEMCONF/include/sdkconfig.h"
+
+# LP-core runtime archive and preprocessed linker script. Chips without
+# CONFIG_ULP_COPROC_TYPE_LP_CORE return success and write nothing.
+export AR_SDK IDF_PATH IDF_TARGET MEMCONF TOOLCHAIN CHIP_VARIANT
+if ! bash "$PWD/tools/build-lp-core.sh"; then
+	echo "ERROR: LP core runtime build failed"
+	exit 1
+fi
