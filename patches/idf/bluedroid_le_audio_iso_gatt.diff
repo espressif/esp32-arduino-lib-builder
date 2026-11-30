@@ -33,13 +33,29 @@ index 833d8d2778c..2f79f661b7c 100644
  }
  #endif
 diff --git a/components/bt/esp_ble_audio/host/adapter/bluedroid/server.c b/components/bt/esp_ble_audio/host/adapter/bluedroid/server.c
-index 55b6977f8c9..745f481075f 100644
+index 364bb3bae58..0086cda1a06 100644
 --- a/components/bt/esp_ble_audio/host/adapter/bluedroid/server.c
 +++ b/components/bt/esp_ble_audio/host/adapter/bluedroid/server.c
-@@ -287,6 +287,25 @@ void bt_le_bluedroid_audio_gatts_init(void)
-     bt_le_bluedroid_gatts_svc_cb_register(&svc_cb);
- }
+@@ -301,7 +301,14 @@ int bt_le_bluedroid_svc_deinit(struct bt_gatt_service *svc)
  
+     LOG_DBG("[B]SvcDeinit[0x%04x]", svc->attrs[0].handle);
+ 
++    bt_le_bluedroid_gatts_sem_reset();
+     BTA_GATTS_DeleteService(svc->attrs[0].handle);
++
++    if (bt_le_bluedroid_gatts_sem_take()) {
++        LOG_ERR("[B]SvcDeleteFail[0x%04x]", svc->attrs[0].handle);
++        return -1;
++    }
++
+     svc->attrs[0].handle = 0;
+ 
+     return 0;
+@@ -725,3 +732,22 @@ int bt_le_bluedroid_svc_start(struct bt_gatt_service *svc)
+ 
+     return 0;
+ }
++
 +struct bt_gatt_attr *bt_le_bluedroid_audio_find_attr_by_handle(uint16_t handle)
 +{
 +    for (uint8_t i = 0; i < created_svc_count; i++) {
@@ -58,27 +74,8 @@ index 55b6977f8c9..745f481075f 100644
 +
 +    return NULL;
 +}
-+
- int bt_le_bluedroid_svc_deinit(struct bt_gatt_service *svc)
- {
-     if (svc == NULL) {
-@@ -307,7 +326,14 @@ int bt_le_bluedroid_svc_deinit(struct bt_gatt_service *svc)
- 
-     LOG_DBG("[B]SvcDeinit[0x%04x]", svc->attrs[0].handle);
- 
-+    bt_le_bluedroid_gatts_sem_reset();
-     BTA_GATTS_DeleteService(svc->attrs[0].handle);
-+
-+    if (bt_le_bluedroid_gatts_sem_take()) {
-+        LOG_ERR("[B]SvcDeleteFail[0x%04x]", svc->attrs[0].handle);
-+        return -1;
-+    }
-+
-     svc->attrs[0].handle = 0;
- 
-     return 0;
 diff --git a/components/bt/esp_ble_iso/host/adapter/bluedroid/gatt/gatt.c b/components/bt/esp_ble_iso/host/adapter/bluedroid/gatt/gatt.c
-index dee5b15ed3f..21513396b49 100644
+index fa1243a139c..098df7e4a76 100644
 --- a/components/bt/esp_ble_iso/host/adapter/bluedroid/gatt/gatt.c
 +++ b/components/bt/esp_ble_iso/host/adapter/bluedroid/gatt/gatt.c
 @@ -29,6 +29,10 @@
@@ -206,7 +203,7 @@ index dee5b15ed3f..21513396b49 100644
              if (attr == NULL) {
                  status = GATT_INVALID_HANDLE;
              } else if (attr->write == NULL) {
-@@ -3238,9 +3284,16 @@ static int gattc_disc_chrc_desc(struct bt_conn *conn, uint16_t conn_id,
+@@ -3232,9 +3278,16 @@ static int gattc_disc_chrc_desc(struct bt_conn *conn, uint16_t conn_id,
              count, chrc_handle, params->end_handle);
  
      if (db == NULL || count == 0) {
@@ -290,24 +287,29 @@ index e3ece4cf2ab..ae1a584dd7c 100644
  end:
      bt_le_host_unlock();
 diff --git a/components/bt/esp_ble_iso/host/common/include/common/iso.h b/components/bt/esp_ble_iso/host/common/include/common/iso.h
-index 8c873fb491a..470bfbd2919 100644
+index 804da434e96..acffd686b56 100644
 --- a/components/bt/esp_ble_iso/host/common/include/common/iso.h
 +++ b/components/bt/esp_ble_iso/host/common/include/common/iso.h
-@@ -111,6 +111,9 @@ int bt_le_iso_rx(const uint8_t *data, uint16_t len, void *arg);
+@@ -109,6 +109,14 @@ int bt_le_iso_rx(const uint8_t *data, uint16_t len, void *arg);
  
  int bt_le_iso_disconnect(uint16_t conn_handle, uint8_t reason);
  
 +/* Complete any CIS channels still attached when their parent ACL is gone. */
 +void bt_iso_acl_disconnected(uint16_t acl_handle, uint8_t reason);
 +
++#if defined(CONFIG_BT_ISO_BROADCAST)
++/* Return the most recently registered BIG event callback, or NULL. */
++struct bt_iso_big_cb *bt_iso_big_tail_cb(void);
++#endif
++
  void bt_le_iso_state_reset(void);
  
  size_t bt_le_iso_report_busy(void);
 diff --git a/components/bt/esp_ble_iso/host/iso/iso.c b/components/bt/esp_ble_iso/host/iso/iso.c
-index ffbfc427765..a441d762a4e 100644
+index 460ba37ae68..3a23809053f 100644
 --- a/components/bt/esp_ble_iso/host/iso/iso.c
 +++ b/components/bt/esp_ble_iso/host/iso/iso.c
-@@ -454,6 +454,11 @@ static void bt_iso_chan_disconnected(struct bt_iso_chan *chan, uint8_t reason)
+@@ -448,6 +448,11 @@ static void bt_iso_chan_disconnected(struct bt_iso_chan *chan, uint8_t reason)
  {
      BT_LE_ASSERT(chan->iso != NULL && "NullConnForIsoChan");
  
@@ -319,8 +321,8 @@ index ffbfc427765..a441d762a4e 100644
      const uint8_t conn_type = chan->iso->iso.info.type;
  
      LOG_INF("IsoChanDisconnected[%02x]", reason);
-@@ -899,6 +904,42 @@ void bt_iso_cleanup_acl(struct bt_conn *iso)
- #endif /* CONFIG_BT_ISO_UNICAST */
+@@ -858,6 +863,42 @@ int bt_iso_chan_disconnect(struct bt_iso_chan *chan)
+     return err;
  }
  
 +void bt_iso_acl_disconnected(uint16_t acl_handle, uint8_t reason)
@@ -359,6 +361,21 @@ index ffbfc427765..a441d762a4e 100644
 +#endif /* CONFIG_BT_ISO_UNICAST */
 +}
 +
- static void log_cis_info(const struct bt_conn_iso *iso_conn)
+ void bt_iso_cleanup_acl(struct bt_conn *iso)
  {
-     /* No locals: LOG_INF compiles to nothing below the info level */
+     struct bt_conn *acl = iso->iso.acl;
+@@ -2462,6 +2503,14 @@ int bt_iso_big_unregister_cb(struct bt_iso_big_cb *cb)
+     return 0;
+ }
+ 
++struct bt_iso_big_cb *bt_iso_big_tail_cb(void)
++{
++    struct bt_iso_big_cb *cb = NULL;
++
++    SYS_SLIST_PEEK_TAIL_CONTAINER(&iso_big_cbs, cb, _node);
++    return cb;
++}
++
+ #if defined(CONFIG_BT_ISO_BROADCASTER)
+ static int hci_le_create_big(struct bt_le_ext_adv *padv, struct bt_iso_big *big,
+                              struct bt_iso_big_create_param *param)
