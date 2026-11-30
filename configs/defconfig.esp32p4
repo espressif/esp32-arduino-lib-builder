@@ -1,4 +1,5 @@
 # CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is not set
+CONFIG_ESP32P4_REV_MIN_300=y
 CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 CONFIG_SPIRAM=y
 # CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1 is not set
@@ -85,8 +86,8 @@ CONFIG_ESP_IPA_DETECT_METHOD_STATIC_STORE=y
 CONFIG_ESP_VIDEO_ENABLE_ISP_PIPELINE_CONTROLLER=y
 
 # LP core RISC-V. CONFIG_ULP_COPROC_TYPE_LP_CORE is the IDF 6.1 choice.
-# 32 KB LP RAM. The LP ROM and the deep-sleep workaround are already reserved.
-# 28032 bytes for the LP program. 3 KB stays for the wake stub and RTC_DATA_ATTR.
+# 32 KB LP RAM. The LP ROM and the rev 3.0 deep-sleep workaround are already reserved.
+# 27776 bytes for the LP program. 3 KB stays for the wake stub and RTC_DATA_ATTR.
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_LP_CORE=y
-CONFIG_ULP_COPROC_RESERVE_MEM=28032
+CONFIG_ULP_COPROC_RESERVE_MEM=27776
