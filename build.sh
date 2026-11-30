@@ -379,13 +379,22 @@ else
 fi
 
 # Fixes we cannot wait for upstream on, see patches/idf/README.md.
-# --3way makes a rebuild that already carries them a no-op.
-# Fail loudly on conflict: silently continuing would build (and validate)
+# Skip patches already present in the tree (--reverse --check works even on
+# shallow clones or when base blobs are absent), and use --3way for new/drifted
+# ones. Fail loudly on conflict: silently continuing would build (and validate)
 # a mix of patched and pristine sources.
-if ! git -C "$IDF_PATH" apply --3way -q "$AR_PATCHES"/idf/*.diff; then
-    echo "ERROR: IDF patches do not apply cleanly (check for conflict markers in $IDF_PATH); resolve them before building."
-    exit 1
-fi
+for patch in "$AR_PATCHES"/idf/*.diff; do
+    [ -e "$patch" ] || continue
+    if git -C "$IDF_PATH" apply --reverse --check -q "$patch" 2>/dev/null; then
+        echo "Skipping $(basename "$patch"), already applied in $IDF_PATH..."
+        continue
+    fi
+    echo "Applying $(basename "$patch") to $IDF_PATH..."
+    if ! git -C "$IDF_PATH" apply --3way "$patch"; then
+        echo "ERROR: IDF patch $(basename "$patch") does not apply cleanly (check for conflict markers in $IDF_PATH); resolve them before building."
+        exit 1
+    fi
+done
 
 # Normalise paths for ccache so entries survive build-directory wipes and
 # differently-named checkouts. Target/config differences still produce
@@ -425,7 +434,7 @@ if [ "$BUILD_TYPE" != "all" ]; then
         export MATTER_LIB_SUFFIX=$(echo "$target_json" | jq -r '.matter_lib_suffix // empty')
         export_bt_matter_flags "$target_json"
 
-        configs="configs/defconfig.common;configs/defconfig.$CHIP_VARIANT;configs/defconfig.debug_$BUILD_DEBUG"
+        configs="configs/defconfig.common;configs/defconfig.$CHIP_VARIANT"
         for defconf in `echo "$target_json" | jq -c '.features[]' | tr -d '"'`; do
             configs="$configs;configs/defconfig.$defconf"
         done
@@ -436,6 +445,7 @@ if [ "$BUILD_TYPE" != "all" ]; then
         for conf in $CONFIGS; do
             configs="$configs;configs/defconfig.$conf"
         done
+        configs="$configs;configs/defconfig.debug_$BUILD_DEBUG"
 
         echo "idf.py -DIDF_TARGET=\"$target\" -DSDKCONFIG_DEFAULTS=\"$configs\" $BUILD_TYPE"
         prepare_build_dir "$target" "$configs"
@@ -501,7 +511,7 @@ for target_json in `jq -c '.targets[]' configs/builds.json`; do
     echo "* Target: '$target', Variant: '$CHIP_VARIANT'"
 
     # Build Main Configs List
-    main_configs="configs/defconfig.common;configs/defconfig.$CHIP_VARIANT;configs/defconfig.debug_$BUILD_DEBUG"
+    main_configs="configs/defconfig.common;configs/defconfig.$CHIP_VARIANT"
     for defconf in `echo "$target_json" | jq -c '.features[]' | tr -d '"'`; do
         main_configs="$main_configs;configs/defconfig.$defconf"
     done
@@ -511,6 +521,8 @@ for target_json in `jq -c '.targets[]' configs/builds.json`; do
     for defconf in `echo "$target_json" | jq -c '.idf_libs[]' | tr -d '"'`; do
         idf_libs_configs="$idf_libs_configs;configs/defconfig.$defconf"
     done
+    main_configs="$main_configs;configs/defconfig.debug_$BUILD_DEBUG"
+    idf_libs_configs="$idf_libs_configs;configs/defconfig.debug_$BUILD_DEBUG"
 
     echo "* Build IDF-Libs: $idf_libs_configs"
     prepare_build_dir "$target" "$idf_libs_configs"
