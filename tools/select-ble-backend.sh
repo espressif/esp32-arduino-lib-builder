@@ -27,7 +27,7 @@
 # Usage:
 #   ./tools/select-ble-backend.sh nimble
 #   ./tools/select-ble-backend.sh bluedroid
-#   ./tools/select-ble-backend.sh bluedroid --build
+#   ./tools/select-ble-backend.sh bluedroid --build [-D <debug_level>]
 #
 # ESP32_ARDUINO overrides the Arduino core location (see config.sh).
 
@@ -44,19 +44,29 @@ source ./tools/config.sh
 
 BUILD=0
 BACKEND=""
-for arg in "$@"; do
-    case "$arg" in
+DEBUG_LEVEL="default"
+while [ $# -gt 0 ]; do
+    case "$1" in
     --build | --rebuild)
         BUILD=1
         ;;
+    -D | --debug-level)
+        if [ $# -lt 2 ]; then
+            echo "usage: $0 {nimble|bluedroid} [--build] [-D <debug_level>]" >&2
+            exit 1
+        fi
+        DEBUG_LEVEL="$2"
+        shift
+        ;;
     nimble | bluedroid | esp32s31_nimble | esp32s31_bluedroid)
-        BACKEND="$arg"
+        BACKEND="$1"
         ;;
     *)
-        echo "usage: $0 {nimble|bluedroid} [--build]" >&2
+        echo "usage: $0 {nimble|bluedroid} [--build] [-D <debug_level>]" >&2
         exit 1
         ;;
     esac
+    shift
 done
 
 case "$BACKEND" in
@@ -94,7 +104,7 @@ build_variant() {
         trap 'rm -f "$REPO_ROOT/configs/defconfig.bluedroid"' EXIT
     fi
 
-    ./build.sh -s -t esp32s31 -b idf-libs qio 80m_250m opi_ram $EXTRA_CONFIG
+    ./build.sh -s -D "$DEBUG_LEVEL" -t esp32s31 -b idf-libs qio 80m_250m opi_ram $EXTRA_CONFIG
 
     rm -rf "$SRC"
     mkdir -p "$REPO_ROOT/variants"
