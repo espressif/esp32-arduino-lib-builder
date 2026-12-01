@@ -64,6 +64,7 @@ normalize() {
 }
 
 find_gcc() {
+	# S2 and S3 export TOOLCHAIN=xtensa-esp32*-elf. This runtime is RISC-V.
 	if [ -n "${RISCV_GCC:-}" ]; then
 		if [ -x "$RISCV_GCC" ]; then
 			printf '%s\n' "$RISCV_GCC"
@@ -72,9 +73,15 @@ find_gcc() {
 		echo "ERROR: RISCV_GCC is not a compiler: $RISCV_GCC" >&2
 		return 1
 	fi
-	local name="${TOOLCHAIN:-riscv32-esp-elf}-gcc"
+	local name="riscv32-esp-elf-gcc"
 	if command -v "$name" >/dev/null 2>&1; then
 		command -v "$name"
+		return 0
+	fi
+	local bundled
+	bundled=$(find "${IDF_TOOLS_PATH:-$HOME/.espressif}/tools/riscv32-esp-elf" -type f -name "$name" 2>/dev/null | sort | tail -n 1)
+	if [ -n "$bundled" ] && [ -x "$bundled" ]; then
+		printf '%s\n' "$bundled"
 		return 0
 	fi
 	echo "ERROR: $name was not found. Export the ESP-IDF environment or set RISCV_GCC." >&2
