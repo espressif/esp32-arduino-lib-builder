@@ -6,6 +6,8 @@
 #   $AR_SDK/ld/ulp_<target>.peripherals.ld
 #   $AR_SDK/lib/libulp_riscv.a
 #   $AR_SDK/include/ulp/ulp_riscv/ulp_core/include/*.h
+#   $AR_SDK/include/riscv/*.h
+#   $AR_SDK/include/esp_private/interrupt_*.h
 #
 # The archive is a ULP image, so it stays out of flags/ld_libs. The coprocessor
 # headers stay out of flags/includes; the IDE hook passes that directory with -I.
@@ -216,11 +218,15 @@ done
 } > "$WORK/ld.rsp"
 "$GCC" "@$(normalize "$WORK/ld.rsp")"
 
-mkdir -p "$AR_SDK/ld" "$AR_SDK/lib" "$AR_SDK/include/ulp/ulp_riscv/ulp_core/include"
+mkdir -p "$AR_SDK/ld" "$AR_SDK/lib" \
+	"$AR_SDK/include/ulp/ulp_riscv/ulp_core/include" \
+	"$AR_SDK/include/riscv" "$AR_SDK/include/esp_private"
 cp -f "$WORK/ulp_riscv.ld" "$AR_SDK/ld/ulp_riscv.ld"
 cp -f "$ULP_PERIPH" "$AR_SDK/ld/ulp_${IDF_TARGET}.peripherals.ld"
 cp -f "$WORK/libulp_riscv.a" "$AR_SDK/lib/libulp_riscv.a"
 cp -f "$ULP_ROOT/ulp_core/include/"*.h "$AR_SDK/include/ulp/ulp_riscv/ulp_core/include/"
+cp -f "$IDF_PATH/components/riscv/include/riscv/"*.h "$AR_SDK/include/riscv/"
+cp -f "$IDF_PATH/components/riscv/include/esp_private/interrupt_"*.h "$AR_SDK/include/esp_private/"
 
 echo "ULP RISC-V runtime: $AR_SDK/ld/ulp_riscv.ld"
 echo "ULP RISC-V runtime: $AR_SDK/ld/ulp_${IDF_TARGET}.peripherals.ld"
