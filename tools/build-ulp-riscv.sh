@@ -106,16 +106,15 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 INC_RSP="$WORK/includes.rsp"
 : > "$INC_RSP"
-declare -A SEEN_INC
 
 add_I() {
 	local dir
 	[ -d "$1" ] || return 0
 	dir=$(normalize "$1")
-	if [[ -n "${SEEN_INC[$dir]+x}" ]]; then
+	# Bash 3.2 has no associative arrays. Match the response line exactly.
+	if grep -Fqx -e "-I\"$dir\"" "$INC_RSP"; then
 		return 0
 	fi
-	SEEN_INC["$dir"]=1
 	printf -- '-I"%s"\n' "$dir" >> "$INC_RSP"
 }
 
