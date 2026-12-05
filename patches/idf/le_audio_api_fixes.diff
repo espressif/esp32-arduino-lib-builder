@@ -1,8 +1,8 @@
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_bap_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_bap_api.c
-index 8c189e0b335..6b2aa4081b6 100644
+index 921536a59e8..9146f9cff98 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_bap_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_bap_api.c
-@@ -7,8 +7,12 @@
+@@ -7,8 +7,15 @@
   */
  
  #include <errno.h>
@@ -12,10 +12,13 @@ index 8c189e0b335..6b2aa4081b6 100644
  
  #include "esp_ble_audio_bap_api.h"
 +#include "common/init.h"
++#if CONFIG_BT_BAP_BROADCAST_SINK && !defined(LIB_EXPORTS_H_)
++#include "common/iso.h"
++#endif
  
  #if CONFIG_BT_BAP_UNICAST_SERVER
  esp_err_t esp_ble_audio_bap_unicast_server_register(const esp_ble_audio_bap_unicast_server_register_param_t *param)
-@@ -69,6 +73,8 @@ end:
+@@ -69,6 +76,8 @@ end:
      return ret;
  }
  
@@ -24,7 +27,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  esp_err_t esp_ble_audio_bap_unicast_server_register_cb(const esp_ble_audio_bap_unicast_server_cb_t *cb)
  {
      int err;
-@@ -80,6 +86,9 @@ esp_err_t esp_ble_audio_bap_unicast_server_register_cb(const esp_ble_audio_bap_u
+@@ -80,6 +89,9 @@ esp_err_t esp_ble_audio_bap_unicast_server_register_cb(const esp_ble_audio_bap_u
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_bap_unicast_server_register_cb(cb);
@@ -34,7 +37,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -101,6 +110,9 @@ esp_err_t esp_ble_audio_bap_unicast_server_unregister_cb(const esp_ble_audio_bap
+@@ -101,6 +113,9 @@ esp_err_t esp_ble_audio_bap_unicast_server_unregister_cb(const esp_ble_audio_bap
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_bap_unicast_server_unregister_cb(cb);
@@ -44,7 +47,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -249,6 +261,9 @@ esp_err_t esp_ble_audio_bap_unicast_group_delete(esp_ble_audio_bap_unicast_group
+@@ -249,6 +264,9 @@ esp_err_t esp_ble_audio_bap_unicast_group_delete(esp_ble_audio_bap_unicast_group
      return ESP_OK;
  }
  
@@ -54,7 +57,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  esp_err_t esp_ble_audio_bap_unicast_client_register_cb(esp_ble_audio_bap_unicast_client_cb_t *cb)
  {
      int err;
-@@ -259,7 +274,24 @@ esp_err_t esp_ble_audio_bap_unicast_client_register_cb(esp_ble_audio_bap_unicast
+@@ -259,7 +277,24 @@ esp_err_t esp_ble_audio_bap_unicast_client_register_cb(esp_ble_audio_bap_unicast
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -80,7 +83,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -281,6 +313,14 @@ esp_err_t esp_ble_audio_bap_unicast_client_unregister_cb(esp_ble_audio_bap_unica
+@@ -281,6 +316,14 @@ esp_err_t esp_ble_audio_bap_unicast_client_unregister_cb(esp_ble_audio_bap_unica
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_bap_unicast_client_unregister_cb(cb);
@@ -95,7 +98,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -553,6 +593,9 @@ esp_err_t esp_ble_audio_bap_stream_release(esp_ble_audio_bap_stream_t *stream)
+@@ -553,6 +596,9 @@ esp_err_t esp_ble_audio_bap_stream_release(esp_ble_audio_bap_stream_t *stream)
  #endif /* CONFIG_BT_BAP_UNICAST */
  
  #if CONFIG_BT_BAP_BROADCAST_SOURCE
@@ -105,7 +108,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  esp_err_t esp_ble_audio_bap_broadcast_source_register_cb(esp_ble_audio_bap_broadcast_source_cb_t *cb)
  {
      int err;
-@@ -563,7 +606,24 @@ esp_err_t esp_ble_audio_bap_broadcast_source_register_cb(esp_ble_audio_bap_broad
+@@ -563,7 +609,24 @@ esp_err_t esp_ble_audio_bap_broadcast_source_register_cb(esp_ble_audio_bap_broad
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -131,7 +134,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -585,6 +645,14 @@ esp_err_t esp_ble_audio_bap_broadcast_source_unregister_cb(esp_ble_audio_bap_bro
+@@ -585,6 +648,14 @@ esp_err_t esp_ble_audio_bap_broadcast_source_unregister_cb(esp_ble_audio_bap_bro
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_bap_broadcast_source_unregister_cb(cb);
@@ -146,7 +149,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -774,9 +842,21 @@ esp_err_t esp_ble_audio_bap_broadcast_source_get_base(esp_ble_audio_bap_broadcas
+@@ -774,9 +845,24 @@ esp_err_t esp_ble_audio_bap_broadcast_source_get_base(esp_ble_audio_bap_broadcas
  #endif /* CONFIG_BT_BAP_BROADCAST_SOURCE */
  
  #if CONFIG_BT_BAP_BROADCAST_SINK
@@ -159,6 +162,9 @@ index 8c189e0b335..6b2aa4081b6 100644
 +static struct bt_bap_broadcast_sink_cb s_bap_bsnk_cb_slots[BAP_BSNK_MAX_CBS];
 +static const esp_ble_audio_bap_broadcast_sink_cb_t *s_bap_bsnk_callers[BAP_BSNK_MAX_CBS];
 +static bool s_bap_bsnk_cb_linked[BAP_BSNK_MAX_CBS];
++#if !defined(LIB_EXPORTS_H_)
++static struct bt_iso_big_cb *s_bap_bsnk_lib_big_cb;
++#endif
 +
  esp_err_t esp_ble_audio_bap_broadcast_sink_register_cb(esp_ble_audio_bap_broadcast_sink_cb_t *cb)
  {
@@ -169,7 +175,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      if (cb == NULL) {
          return ESP_ERR_INVALID_ARG;
-@@ -784,7 +864,34 @@ esp_err_t esp_ble_audio_bap_broadcast_sink_register_cb(esp_ble_audio_bap_broadca
+@@ -784,7 +870,49 @@ esp_err_t esp_ble_audio_bap_broadcast_sink_register_cb(esp_ble_audio_bap_broadca
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -194,9 +200,24 @@ index 8c189e0b335..6b2aa4081b6 100644
 +            err = bt_bap_broadcast_sink_register_cb(&s_bap_bsnk_cb_slots[free_idx]);
 +            if (err == 0) {
 +                s_bap_bsnk_cb_linked[free_idx] = true;
++#if !defined(LIB_EXPORTS_H_)
++                if (s_bap_bsnk_lib_big_cb == NULL) {
++                    s_bap_bsnk_lib_big_cb = bt_iso_big_tail_cb();
++                }
++#endif
 +            } else {
 +                memset(&s_bap_bsnk_cb_slots[free_idx], 0, fn_bytes);
 +            }
++#if !defined(LIB_EXPORTS_H_)
++        } else if (s_bap_bsnk_lib_big_cb != NULL) {
++            err = bt_iso_big_register_cb(s_bap_bsnk_lib_big_cb);
++            if (err == -EEXIST) {
++                err = 0;
++            }
++            if (err != 0) {
++                memset(&s_bap_bsnk_cb_slots[free_idx], 0, fn_bytes);
++            }
++#endif
 +        }
 +        if (err == 0) {
 +            s_bap_bsnk_callers[free_idx] = cb;
@@ -205,7 +226,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -1132,6 +1239,9 @@ unlock:
+@@ -1131,6 +1259,9 @@ unlock:
      return ret;
  }
  
@@ -215,7 +236,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  esp_err_t esp_ble_audio_bap_broadcast_assistant_register_cb(esp_ble_audio_bap_broadcast_assistant_cb_t *cb)
  {
      int err;
-@@ -1142,7 +1252,24 @@ esp_err_t esp_ble_audio_bap_broadcast_assistant_register_cb(esp_ble_audio_bap_br
+@@ -1141,7 +1272,24 @@ esp_err_t esp_ble_audio_bap_broadcast_assistant_register_cb(esp_ble_audio_bap_br
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -241,7 +262,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -1164,6 +1291,14 @@ esp_err_t esp_ble_audio_bap_broadcast_assistant_unregister_cb(esp_ble_audio_bap_
+@@ -1163,6 +1311,14 @@ esp_err_t esp_ble_audio_bap_broadcast_assistant_unregister_cb(esp_ble_audio_bap_
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_bap_broadcast_assistant_unregister_cb(cb);
@@ -256,7 +277,7 @@ index 8c189e0b335..6b2aa4081b6 100644
  
      bt_le_host_unlock();
  
-@@ -1691,3 +1826,44 @@ esp_err_t esp_ble_audio_bap_base_subgroup_bis_codec_to_codec_cfg(const esp_ble_a
+@@ -1690,3 +1846,46 @@ esp_err_t esp_ble_audio_bap_base_subgroup_bis_codec_to_codec_cfg(const esp_ble_a
      return ESP_OK;
  }
  #endif /* CONFIG_BT_BAP_BASE */
@@ -289,7 +310,9 @@ index 8c189e0b335..6b2aa4081b6 100644
 +    for (size_t i = 0; i < BAP_BSNK_MAX_CBS; i++) {
 +        memset(&s_bap_bsnk_cb_slots[i], 0, offsetof(struct bt_bap_broadcast_sink_cb, _node));
 +        s_bap_bsnk_callers[i] = NULL;
++#ifdef LIB_EXPORTS_H_
 +        s_bap_bsnk_cb_linked[i] = false;
++#endif
 +    }
 +#endif /* CONFIG_BT_BAP_BROADCAST_SINK */
 +#if CONFIG_BT_BAP_BROADCAST_ASSISTANT
@@ -302,7 +325,7 @@ index 8c189e0b335..6b2aa4081b6 100644
 +#endif /* CONFIG_BT_BAP_BROADCAST_ASSISTANT */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_cap_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_cap_api.c
-index a706eaf3de6..314441dc296 100644
+index 9c04216b4e7..7ec3cf84a26 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_cap_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_cap_api.c
 @@ -5,6 +5,10 @@
@@ -316,7 +339,7 @@ index a706eaf3de6..314441dc296 100644
  #include "esp_ble_audio_cap_api.h"
  
  #if CONFIG_BT_CAP_ACCEPTOR_SET_MEMBER
-@@ -246,6 +250,8 @@ esp_err_t esp_ble_audio_cap_unicast_group_delete(esp_ble_audio_cap_unicast_group
+@@ -243,6 +247,8 @@ esp_err_t esp_ble_audio_cap_unicast_group_delete(esp_ble_audio_cap_unicast_group
  #endif /* CONFIG_BT_BAP_UNICAST_CLIENT */
  
  #if CONFIG_BT_CAP_INITIATOR
@@ -325,7 +348,7 @@ index a706eaf3de6..314441dc296 100644
  esp_err_t esp_ble_audio_cap_initiator_register_cb(const esp_ble_audio_cap_initiator_cb_t *cb)
  {
      int err;
-@@ -257,6 +263,9 @@ esp_err_t esp_ble_audio_cap_initiator_register_cb(const esp_ble_audio_cap_initia
+@@ -254,6 +260,9 @@ esp_err_t esp_ble_audio_cap_initiator_register_cb(const esp_ble_audio_cap_initia
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_cap_initiator_register_cb(cb);
@@ -335,7 +358,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -278,6 +287,9 @@ esp_err_t esp_ble_audio_cap_initiator_unregister_cb(const esp_ble_audio_cap_init
+@@ -275,6 +284,9 @@ esp_err_t esp_ble_audio_cap_initiator_unregister_cb(const esp_ble_audio_cap_init
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_cap_initiator_unregister_cb(cb);
@@ -345,7 +368,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -538,6 +550,8 @@ esp_err_t esp_ble_audio_cap_initiator_broadcast_get_base(esp_ble_audio_cap_broad
+@@ -535,6 +547,8 @@ esp_err_t esp_ble_audio_cap_initiator_broadcast_get_base(esp_ble_audio_cap_broad
  #endif /* CONFIG_BT_CAP_INITIATOR */
  
  #if CONFIG_BT_CAP_HANDOVER
@@ -354,7 +377,7 @@ index a706eaf3de6..314441dc296 100644
  esp_err_t esp_ble_audio_cap_handover_register_cb(const esp_ble_audio_cap_handover_cb_t *cb)
  {
      int err;
-@@ -549,6 +563,9 @@ esp_err_t esp_ble_audio_cap_handover_register_cb(const esp_ble_audio_cap_handove
+@@ -546,6 +560,9 @@ esp_err_t esp_ble_audio_cap_handover_register_cb(const esp_ble_audio_cap_handove
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_cap_handover_register_cb(cb);
@@ -364,7 +387,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -570,6 +587,9 @@ esp_err_t esp_ble_audio_cap_handover_unregister_cb(const esp_ble_audio_cap_hando
+@@ -567,6 +584,9 @@ esp_err_t esp_ble_audio_cap_handover_unregister_cb(const esp_ble_audio_cap_hando
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_cap_handover_unregister_cb(cb);
@@ -374,7 +397,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -652,6 +672,9 @@ esp_err_t esp_ble_audio_cap_handover_cancel(void)
+@@ -632,6 +652,9 @@ esp_err_t esp_ble_audio_cap_handover_broadcast_to_unicast(
  #endif /* CONFIG_BT_CAP_HANDOVER */
  
  #if CONFIG_BT_CAP_COMMANDER
@@ -384,7 +407,7 @@ index a706eaf3de6..314441dc296 100644
  esp_err_t esp_ble_audio_cap_commander_register_cb(const esp_ble_audio_cap_commander_cb_t *cb)
  {
      int err;
-@@ -662,7 +685,24 @@ esp_err_t esp_ble_audio_cap_commander_register_cb(const esp_ble_audio_cap_comman
+@@ -642,7 +665,24 @@ esp_err_t esp_ble_audio_cap_commander_register_cb(const esp_ble_audio_cap_comman
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -410,7 +433,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -684,6 +724,14 @@ esp_err_t esp_ble_audio_cap_commander_unregister_cb(const esp_ble_audio_cap_comm
+@@ -664,6 +704,14 @@ esp_err_t esp_ble_audio_cap_commander_unregister_cb(const esp_ble_audio_cap_comm
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_cap_commander_unregister_cb(cb);
@@ -425,7 +448,7 @@ index a706eaf3de6..314441dc296 100644
  
      bt_le_host_unlock();
  
-@@ -929,3 +977,27 @@ esp_err_t esp_ble_audio_cap_commander_change_microphone_gain_setting(
+@@ -909,3 +957,27 @@ esp_err_t esp_ble_audio_cap_commander_change_microphone_gain_setting(
  #endif /* CONFIG_BT_MICP_MIC_CTLR_AICS */
  #endif /* CONFIG_BT_MICP_MIC_CTLR */
  #endif /* CONFIG_BT_CAP_COMMANDER */
@@ -454,21 +477,51 @@ index a706eaf3de6..314441dc296 100644
 +#endif /* CONFIG_BT_CAP_COMMANDER */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_ccp_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_ccp_api.c
-index 08412db58fc..d6cfe44d909 100644
+index 302a0ce1ffd..742f42993a2 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_ccp_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_ccp_api.c
-@@ -5,6 +5,10 @@
+@@ -5,8 +5,40 @@
   * SPDX-License-Identifier: Apache-2.0
   */
  
 +#include <errno.h>
 +#include <stddef.h>
++#include <string.h>
 +
 +#include "common/init.h"
  #include "esp_ble_audio_ccp_api.h"
  
++#if CONFIG_BT_CCP_CALL_CONTROL_SERVER && !defined(LIB_EXPORTS_H_)
++/* Pre-v4.5.0 libble_audio.a's uri_scheme_in_list() only matches scheme tokens
++ * followed by ','. Append an internal trailing ',' (stripped on GATT Read /
++ * Notify in init.c so over-the-air 0x2BB6 PDUs conform to TBS v1.0 sec. 3.4). */
++static inline int ccp_register_bearer_compat(
++    const esp_ble_audio_tbs_register_param_t *param,
++    esp_ble_audio_ccp_call_control_server_bearer_t **bearer)
++{
++    char schemes_buf[CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH + 2];
++    esp_ble_audio_tbs_register_param_t norm_param = *param;
++
++    if (param->uri_schemes_supported != NULL) {
++        size_t len = strlen(param->uri_schemes_supported);
++        if (len > 0 && param->uri_schemes_supported[len - 1] != ',' &&
++                len <= CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH) {
++            memcpy(schemes_buf, param->uri_schemes_supported, len);
++            schemes_buf[len] = ',';
++            schemes_buf[len + 1] = '\0';
++            norm_param.uri_schemes_supported = schemes_buf;
++        }
++    }
++
++    return bt_ccp_call_control_server_register_bearer(&norm_param, bearer);
++}
++#define bt_ccp_call_control_server_register_bearer(p, b) ccp_register_bearer_compat((p), (b))
++#endif /* CONFIG_BT_CCP_CALL_CONTROL_SERVER && !defined(LIB_EXPORTS_H_) */
++
  #if CONFIG_BT_CCP_CALL_CONTROL_SERVER
-@@ -199,6 +203,9 @@ esp_err_t esp_ble_audio_ccp_call_control_client_discover(
+ esp_err_t esp_ble_audio_ccp_call_control_server_register_bearer(
+     const esp_ble_audio_tbs_register_param_t *param,
+@@ -162,6 +194,9 @@ esp_err_t esp_ble_audio_ccp_call_control_client_discover(
      return ESP_OK;
  }
  
@@ -478,7 +531,7 @@ index 08412db58fc..d6cfe44d909 100644
  esp_err_t esp_ble_audio_ccp_call_control_client_register_cb(
      esp_ble_audio_ccp_call_control_client_cb_t *cb)
  {
-@@ -210,7 +217,24 @@ esp_err_t esp_ble_audio_ccp_call_control_client_register_cb(
+@@ -173,7 +208,24 @@ esp_err_t esp_ble_audio_ccp_call_control_client_register_cb(
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -504,7 +557,7 @@ index 08412db58fc..d6cfe44d909 100644
  
      bt_le_host_unlock();
  
-@@ -233,6 +257,14 @@ esp_err_t esp_ble_audio_ccp_call_control_client_unregister_cb(
+@@ -196,6 +248,14 @@ esp_err_t esp_ble_audio_ccp_call_control_client_unregister_cb(
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
      err = bt_ccp_call_control_client_unregister_cb(cb);
@@ -519,7 +572,7 @@ index 08412db58fc..d6cfe44d909 100644
  
      bt_le_host_unlock();
  
-@@ -290,3 +322,15 @@ esp_err_t esp_ble_audio_ccp_call_control_client_read_bearer_provider_name(
+@@ -253,3 +313,15 @@ esp_err_t esp_ble_audio_ccp_call_control_client_read_bearer_provider_name(
      return ESP_OK;
  }
  #endif /* CONFIG_BT_TBS_CLIENT_BEARER_PROVIDER_NAME */
@@ -536,7 +589,7 @@ index 08412db58fc..d6cfe44d909 100644
 +#endif /* CONFIG_BT_CCP_CALL_CONTROL_CLIENT */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_csip_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_csip_api.c
-index f05a56e270a..2e1784d6f35 100644
+index e3a236fa8a4..8e3d0d5e936 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_csip_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_csip_api.c
 @@ -5,6 +5,12 @@
@@ -552,7 +605,7 @@ index f05a56e270a..2e1784d6f35 100644
  #include "esp_ble_audio_csip_api.h"
  
  #if CONFIG_BT_CSIP_SET_MEMBER
-@@ -298,9 +304,16 @@ bool esp_ble_audio_csip_set_coordinator_is_set_member(const uint8_t sirk[ESP_BLE
+@@ -292,9 +298,16 @@ bool esp_ble_audio_csip_set_coordinator_is_set_member(const uint8_t sirk[ESP_BLE
      return is_member;
  }
  
@@ -570,7 +623,7 @@ index f05a56e270a..2e1784d6f35 100644
  
      if (cb == NULL) {
          return ESP_ERR_INVALID_ARG;
-@@ -308,7 +321,34 @@ esp_err_t esp_ble_audio_csip_set_coordinator_register_cb(esp_ble_audio_csip_set_
+@@ -302,7 +315,34 @@ esp_err_t esp_ble_audio_csip_set_coordinator_register_cb(esp_ble_audio_csip_set_
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -606,7 +659,7 @@ index f05a56e270a..2e1784d6f35 100644
  
      bt_le_host_unlock();
  
-@@ -391,3 +431,16 @@ esp_err_t esp_ble_audio_csip_set_coordinator_release(const esp_ble_audio_csip_se
+@@ -385,3 +425,18 @@ esp_err_t esp_ble_audio_csip_set_coordinator_release(const esp_ble_audio_csip_se
      return ESP_OK;
  }
  #endif /* CONFIG_BT_CSIP_SET_COORDINATOR */
@@ -619,12 +672,14 @@ index f05a56e270a..2e1784d6f35 100644
 +    for (size_t i = 0; i < CSIP_COORD_MAX_CBS; i++) {
 +        memset(&s_csip_coord_cb_slots[i], 0, offsetof(struct bt_csip_set_coordinator_cb, _node));
 +        s_csip_coord_callers[i] = NULL;
++#ifdef LIB_EXPORTS_H_
 +        s_csip_coord_cb_linked[i] = false;
++#endif
 +    }
 +#endif /* CONFIG_BT_CSIP_SET_COORDINATOR */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_gmap_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_gmap_api.c
-index 06665a89a4b..0cd44a0ca5e 100644
+index fb7475e12a1..162e0b4e0cc 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_gmap_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_gmap_api.c
 @@ -5,12 +5,21 @@
@@ -674,7 +729,7 @@ index 06665a89a4b..0cd44a0ca5e 100644
  
      bt_le_host_unlock();
  
-@@ -286,3 +310,15 @@ esp_err_t esp_ble_audio_gmap_set_role(esp_ble_audio_gmap_role_t role,
+@@ -284,3 +308,15 @@ esp_err_t esp_ble_audio_gmap_set_role(esp_ble_audio_gmap_role_t role,
      return ESP_OK;
  }
  #endif /* CONFIG_BT_GMAP */
@@ -756,7 +811,7 @@ index f84decbd8ac..d8fe07d204b 100644
 +#endif /* CONFIG_BT_HAS_CLIENT */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_micp_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_micp_api.c
-index ddab082a39b..89e5c99ea67 100644
+index ddab082a39b..fcee6334eb1 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_micp_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_micp_api.c
 @@ -5,6 +5,12 @@
@@ -826,7 +881,7 @@ index ddab082a39b..89e5c99ea67 100644
  
      bt_le_host_unlock();
  
-@@ -289,3 +329,16 @@ esp_err_t esp_ble_audio_micp_mic_ctlr_cb_register(esp_ble_audio_micp_mic_ctlr_cb
+@@ -289,3 +329,18 @@ esp_err_t esp_ble_audio_micp_mic_ctlr_cb_register(esp_ble_audio_micp_mic_ctlr_cb
      return ESP_OK;
  }
  #endif /* CONFIG_BT_MICP_MIC_CTLR */
@@ -839,15 +894,17 @@ index ddab082a39b..89e5c99ea67 100644
 +    for (size_t i = 0; i < MICP_CTLR_MAX_CBS; i++) {
 +        memset(&s_micp_ctlr_cb_slots[i], 0, offsetof(struct bt_micp_mic_ctlr_cb, _node));
 +        s_micp_ctlr_callers[i] = NULL;
++#ifdef LIB_EXPORTS_H_
 +        s_micp_ctlr_cb_linked[i] = false;
++#endif
 +    }
 +#endif /* CONFIG_BT_MICP_MIC_CTLR */
 +}
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_tbs_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_tbs_api.c
-index 351e7685289..ed5f2ea953e 100644
+index 156cfedc678..755a5ae405c 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_tbs_api.c
 +++ b/components/bt/esp_ble_audio/api/esp_ble_audio_tbs_api.c
-@@ -6,6 +6,12 @@
+@@ -6,8 +6,60 @@
   * SPDX-License-Identifier: Apache-2.0
   */
  
@@ -859,8 +916,56 @@ index 351e7685289..ed5f2ea953e 100644
 +#include "common/init.h"
  #include "esp_ble_audio_tbs_api.h"
  
++#if CONFIG_BT_TBS && !defined(LIB_EXPORTS_H_)
++/* Pre-v4.5.0 libble_audio.a's uri_scheme_in_list() only matches scheme tokens
++ * followed by ','. Append an internal trailing ',' (stripped on GATT Read /
++ * Notify in init.c so over-the-air 0x2BB6 PDUs conform to TBS v1.0 sec. 3.4). */
++static inline const char *tbs_normalize_uri_schemes(
++    const char *schemes, char buf[CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH + 2])
++{
++    size_t len;
++
++    if (schemes == NULL) {
++        return NULL;
++    }
++
++    len = strlen(schemes);
++    if (len > 0 && schemes[len - 1] != ',' && len <= CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH) {
++        memcpy(buf, schemes, len);
++        buf[len] = ',';
++        buf[len + 1] = '\0';
++        return buf;
++    }
++
++    return schemes;
++}
++
++static inline int tbs_set_uri_scheme_list_compat(uint8_t bearer_index, const char *uri_scheme_list)
++{
++    char schemes_buf[CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH + 2];
++
++    return bt_tbs_set_uri_scheme_list(
++        bearer_index, tbs_normalize_uri_schemes(uri_scheme_list, schemes_buf));
++}
++
++static inline int tbs_register_bearer_compat(const esp_ble_audio_tbs_register_param_t *param)
++{
++    char schemes_buf[CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH + 2];
++    esp_ble_audio_tbs_register_param_t norm_param = *param;
++
++    norm_param.uri_schemes_supported = (char *)tbs_normalize_uri_schemes(
++        param->uri_schemes_supported, schemes_buf);
++    return bt_tbs_register_bearer(&norm_param);
++}
++
++#define bt_tbs_set_uri_scheme_list(idx, list) tbs_set_uri_scheme_list_compat((idx), (list))
++#define bt_tbs_register_bearer(param)         tbs_register_bearer_compat((param))
++#endif /* CONFIG_BT_TBS && !defined(LIB_EXPORTS_H_) */
++
  #if CONFIG_BT_TBS
-@@ -1126,9 +1132,16 @@ unlock:
+ esp_err_t esp_ble_audio_tbs_accept(uint8_t call_index)
+ {
+@@ -1114,9 +1166,16 @@ unlock:
  }
  #endif /* CONFIG_BT_TBS_CLIENT_OPTIONAL_OPCODES */
  
@@ -878,7 +983,7 @@ index 351e7685289..ed5f2ea953e 100644
  
      if (cbs == NULL) {
          return ESP_ERR_INVALID_ARG;
-@@ -1136,7 +1149,34 @@ esp_err_t esp_ble_audio_tbs_client_register_cb(esp_ble_audio_tbs_client_cb_t *cb
+@@ -1124,7 +1183,34 @@ esp_err_t esp_ble_audio_tbs_client_register_cb(esp_ble_audio_tbs_client_cb_t *cb
  
      BT_LE_HOST_LOCK_OR_RETURN(ESP_ERR_TIMEOUT);
  
@@ -914,7 +1019,7 @@ index 351e7685289..ed5f2ea953e 100644
  
      bt_le_host_unlock();
  
-@@ -1187,3 +1227,19 @@ unlock:
+@@ -1175,3 +1261,21 @@ unlock:
      return ret;
  }
  #endif /* CONFIG_BT_TBS_CLIENT */
@@ -930,7 +1035,9 @@ index 351e7685289..ed5f2ea953e 100644
 +    for (size_t i = 0; i < TBS_CLIENT_MAX_CBS; i++) {
 +        memset(&s_tbs_client_cb_slots[i], 0, offsetof(struct bt_tbs_client_cb, _node));
 +        s_tbs_client_callers[i] = NULL;
++#ifdef LIB_EXPORTS_H_
 +        s_tbs_client_cb_linked[i] = false;
++#endif
 +    }
 +#endif /* CONFIG_BT_TBS_CLIENT */
 +}
@@ -1017,7 +1124,7 @@ index ecbfab0b5d4..26da0be494d 100644
 +#endif /* CONFIG_BT_VCP_VOL_CTLR */
 +}
 diff --git a/components/bt/esp_ble_audio/host/common/include/common/init.h b/components/bt/esp_ble_audio/host/common/include/common/init.h
-index 888206d47d4..bb567f2ace7 100644
+index 4b572bad5e3..0f62d0dcd55 100644
 --- a/components/bt/esp_ble_audio/host/common/include/common/init.h
 +++ b/components/bt/esp_ble_audio/host/common/include/common/init.h
 @@ -79,6 +79,16 @@ int bt_le_micp_mic_dev_init(void);
@@ -1038,10 +1145,10 @@ index 888206d47d4..bb567f2ace7 100644
  
  void bt_le_audio_lib_compressed_buf_out(uint8_t log_level, uint32_t log_index, uint8_t buf_idx,
 diff --git a/components/bt/esp_ble_audio/host/common/init.c b/components/bt/esp_ble_audio/host/common/init.c
-index 36a46cb223a..6c34d2ddee1 100644
+index 614acb8e48f..ca98d0f54ed 100644
 --- a/components/bt/esp_ble_audio/host/common/init.c
 +++ b/components/bt/esp_ble_audio/host/common/init.c
-@@ -411,9 +411,10 @@ static const struct lib_ext_cfgs ext_cfgs = {
+@@ -764,9 +764,10 @@ static const struct lib_ext_cfgs ext_cfgs = {
      /* MPL (Media player) */
  #if CONFIG_BT_MPL
      .config_mpl = CONFIG_BT_MPL,
@@ -1054,7 +1161,97 @@ index 36a46cb223a..6c34d2ddee1 100644
      .config_mpl_icon_url_max = CONFIG_BT_MPL_ICON_URL_MAX,
      .config_mpl_track_title_max = CONFIG_BT_MPL_TRACK_TITLE_MAX,
      .config_mpl_segment_name_max = CONFIG_BT_MPL_SEGMENT_NAME_MAX,
-@@ -1709,8 +1710,23 @@ deinit_lib:
+@@ -825,7 +826,13 @@ static const struct lib_ext_cfgs ext_cfgs = {
+     .config_tbs_supported_features = CONFIG_BT_TBS_SUPPORTED_FEATURES,
+     .config_tbs_max_calls = CONFIG_BT_TBS_MAX_CALLS,
+     .config_tbs_bearer_count = CONFIG_BT_TBS_BEARER_COUNT,
++#if !defined(LIB_EXPORTS_H_)
++    /* Reserve 1 extra byte for the internal trailing ',' delimiter required by
++     * pre-v4.5.0 libble_audio.a's uri_scheme_in_list(). */
++    .config_tbs_max_scheme_list_length = CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH + 1,
++#else
+     .config_tbs_max_scheme_list_length = CONFIG_BT_TBS_MAX_SCHEME_LIST_LENGTH,
++#endif
+ #endif /* CONFIG_BT_TBS */
+ #if CONFIG_BT_TBS_CLIENT
+     .config_tbs_client = CONFIG_BT_TBS_CLIENT,
+@@ -1212,6 +1219,57 @@ static void log_error(const char *format, ...)
+ #endif /* (CONFIG_BT_AUDIO_LOG_LEVEL >= BT_ISO_LOG_ERROR) */
+ }
+ 
++#if !defined(LIB_EXPORTS_H_)
++/* Strip the synthetic trailing ',' stored for pre-v4.5.0 libble_audio.a's
++ * uri_scheme_in_list() so over-the-air ATT Read / Notify values of Bearer URI
++ * Schemes Supported List (0x2BB6) conform to Bluetooth TBS v1.0 sec. 3.4. */
++static ssize_t audio_gatts_attr_read(struct bt_conn *conn, const struct bt_gatt_attr *attr,
++                                     void *buf, uint16_t buf_len, uint16_t offset,
++                                     const void *value, uint16_t value_len)
++{
++#if CONFIG_BT_TBS
++    if (attr != NULL && attr->uuid != NULL &&
++            attr->uuid->type == BT_UUID_TYPE_16 &&
++            BT_UUID_16(attr->uuid)->val == BT_UUID_TBS_URI_LIST_VAL &&
++            value != NULL && value_len > 0 &&
++            ((const char *)value)[value_len - 1] == ',') {
++        value_len--;
++    }
++#endif /* CONFIG_BT_TBS */
++    return bt_gatt_attr_read(conn, attr, buf, buf_len, offset, value, value_len);
++}
++
++static int audio_gatts_notify_uuid(struct bt_conn *conn, const struct bt_uuid *uuid,
++                                   const struct bt_gatt_attr *attr,
++                                   const void *data, uint16_t len)
++{
++#if CONFIG_BT_TBS
++    if (uuid != NULL && uuid->type == BT_UUID_TYPE_16 &&
++            BT_UUID_16(uuid)->val == BT_UUID_TBS_URI_LIST_VAL &&
++            data != NULL && len > 0 &&
++            ((const char *)data)[len - 1] == ',') {
++        len--;
++    }
++#endif /* CONFIG_BT_TBS */
++    return bt_gatt_notify_uuid(conn, uuid, attr, data, len);
++}
++
++static int audio_gatts_notify(struct bt_conn *conn, const struct bt_gatt_attr *attr,
++                              const void *data, uint16_t len)
++{
++#if CONFIG_BT_TBS
++    if (attr != NULL && attr->uuid != NULL &&
++            attr->uuid->type == BT_UUID_TYPE_16 &&
++            BT_UUID_16(attr->uuid)->val == BT_UUID_TBS_URI_LIST_VAL &&
++            data != NULL && len > 0 &&
++            ((const char *)data)[len - 1] == ',') {
++        len--;
++    }
++#endif /* CONFIG_BT_TBS */
++    return bt_gatt_notify(conn, attr, data, len);
++}
++#endif /* !defined(LIB_EXPORTS_H_) */
++
+ static const struct lib_ext_funcs ext_funcs = {
+     ._log_dbg = (void *)log_debug,
+     ._log_inf = (void *)log_info,
+@@ -1320,10 +1378,17 @@ static const struct lib_ext_funcs ext_funcs = {
+     ._gatt_attr_value_handle = (void *)bt_gatt_attr_value_handle,
+     ._gatt_foreach_attr_type = (void *)bt_gatt_foreach_attr_type,
+     ._gatt_find_by_uuid = (void *)bt_gatt_find_by_uuid,
++#if !defined(LIB_EXPORTS_H_)
++    ._gatts_attr_read = (void *)audio_gatts_attr_read,
++    ._gatts_notify_cb = (void *)bt_gatt_notify_cb,
++    ._gatts_notify = (void *)audio_gatts_notify,
++    ._gatts_notify_uuid = (void *)audio_gatts_notify_uuid,
++#else
+     ._gatts_attr_read = (void *)bt_gatt_attr_read,
+     ._gatts_notify_cb = (void *)bt_gatt_notify_cb,
+     ._gatts_notify = (void *)bt_gatt_notify,
+     ._gatts_notify_uuid = (void *)bt_gatt_notify_uuid,
++#endif
+     ._gatts_indicate = (void *)bt_gatt_indicate,
+     ._gatts_is_subscribed = (void *)bt_gatt_is_subscribed,
+     ._gattc_discover = (void *)bt_gatt_discover,
+@@ -2400,8 +2465,23 @@ deinit_lib:
      return err;
  }
  
@@ -1079,10 +1276,10 @@ index 36a46cb223a..6c34d2ddee1 100644
      bt_le_bluedroid_audio_deinit();
  #else
 diff --git a/components/bt/esp_ble_audio/include/zephyr/bluetooth/audio/audio.h b/components/bt/esp_ble_audio/include/zephyr/bluetooth/audio/audio.h
-index 152e7d5c5c1..87c276114aa 100644
+index e09930c8523..66cfdac0e1f 100644
 --- a/components/bt/esp_ble_audio/include/zephyr/bluetooth/audio/audio.h
 +++ b/components/bt/esp_ble_audio/include/zephyr/bluetooth/audio/audio.h
-@@ -1638,7 +1638,7 @@ int bt_audio_codec_cap_meta_set_vendor(struct bt_audio_codec_cap *codec_cap,
+@@ -1608,7 +1608,7 @@ int bt_audio_codec_cap_meta_set_vendor(struct bt_audio_codec_cap *codec_cap,
   *
   * @return String representation of the supplied bit
   */
@@ -1091,7 +1288,7 @@ index 152e7d5c5c1..87c276114aa 100644
  {
      switch (context) {
      case BT_AUDIO_CONTEXT_TYPE_NONE:
-@@ -1679,7 +1679,7 @@ static inline char *bt_audio_context_bit_to_str(enum bt_audio_context context)
+@@ -1649,7 +1649,7 @@ static inline char *bt_audio_context_bit_to_str(enum bt_audio_context context)
   *
   * @return String representation of the supplied parental rating value
   */
@@ -1100,7 +1297,7 @@ index 152e7d5c5c1..87c276114aa 100644
  {
      switch (parental_rating) {
      case BT_AUDIO_PARENTAL_RATING_NO_RATING:
-@@ -1726,7 +1726,7 @@ static inline char *bt_audio_parental_rating_to_str(enum bt_audio_parental_ratin
+@@ -1696,7 +1696,7 @@ static inline char *bt_audio_parental_rating_to_str(enum bt_audio_parental_ratin
   *
   * @return String representation of the supplied active state value
   */
@@ -1109,7 +1306,7 @@ index 152e7d5c5c1..87c276114aa 100644
  {
      switch (state) {
      case BT_AUDIO_ACTIVE_STATE_DISABLED:
-@@ -1747,7 +1747,7 @@ static inline char *bt_audio_active_state_to_str(enum bt_audio_active_state stat
+@@ -1717,7 +1717,7 @@ static inline char *bt_audio_active_state_to_str(enum bt_audio_active_state stat
   *
   * @return String representation of the supplied bit
   */
@@ -1118,7 +1315,7 @@ index 152e7d5c5c1..87c276114aa 100644
  {
      switch (freq) {
      case BT_AUDIO_CODEC_CAP_FREQ_8KHZ:
-@@ -1790,7 +1790,7 @@ static inline char *bt_audio_codec_cap_freq_bit_to_str(enum bt_audio_codec_cap_f
+@@ -1760,7 +1760,7 @@ static inline char *bt_audio_codec_cap_freq_bit_to_str(enum bt_audio_codec_cap_f
   *
   * @return String representation of the supplied bit
   */
@@ -1127,7 +1324,7 @@ index 152e7d5c5c1..87c276114aa 100644
  bt_audio_codec_cap_frame_dur_bit_to_str(enum bt_audio_codec_cap_frame_dur frame_dur)
  {
      switch (frame_dur) {
-@@ -1816,7 +1816,7 @@ bt_audio_codec_cap_frame_dur_bit_to_str(enum bt_audio_codec_cap_frame_dur frame_
+@@ -1786,7 +1786,7 @@ bt_audio_codec_cap_frame_dur_bit_to_str(enum bt_audio_codec_cap_frame_dur frame_
   *
   * @return String representation of the supplied bit
   */
@@ -1136,7 +1333,7 @@ index 152e7d5c5c1..87c276114aa 100644
  bt_audio_codec_cap_chan_count_bit_to_str(enum bt_audio_codec_cap_chan_count chan_count)
  {
      switch (chan_count) {
-@@ -1850,7 +1850,7 @@ bt_audio_codec_cap_chan_count_bit_to_str(enum bt_audio_codec_cap_chan_count chan
+@@ -1820,7 +1820,7 @@ bt_audio_codec_cap_chan_count_bit_to_str(enum bt_audio_codec_cap_chan_count chan
   *
   * @return String representation of the supplied bit
   */
@@ -1146,10 +1343,10 @@ index 152e7d5c5c1..87c276114aa 100644
      switch (location) {
      case BT_AUDIO_LOCATION_MONO_AUDIO:
 diff --git a/components/bt/esp_ble_iso/include/zephyr/kernel.h b/components/bt/esp_ble_iso/include/zephyr/kernel.h
-index 7aa9408fc68..a398dcbc7f6 100644
+index 876e9f1dfda..e89a9e346e3 100644
 --- a/components/bt/esp_ble_iso/include/zephyr/kernel.h
 +++ b/components/bt/esp_ble_iso/include/zephyr/kernel.h
-@@ -78,7 +78,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
+@@ -69,7 +69,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
      BT_LE_ASSERT(mutex);
      BT_LE_ASSERT(mutex->handle);
  
@@ -1158,7 +1355,7 @@ index 7aa9408fc68..a398dcbc7f6 100644
          return 0;
      }
  
-@@ -87,7 +87,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
+@@ -78,7 +78,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
       * mutex so the caller's log makes wedge diagnosis a one-look job
       * instead of a multi-task scavenger hunt.
       */
@@ -1167,7 +1364,7 @@ index 7aa9408fc68..a398dcbc7f6 100644
      K_MUTEX_LOG_ERR("LockFail[self=%s][holder=%s]",
                      pcTaskGetName(NULL),
                      holder ? pcTaskGetName(holder) : "<none>");
-@@ -102,7 +102,7 @@ static inline int k_mutex_unlock(struct k_mutex *mutex)
+@@ -93,7 +93,7 @@ static inline int k_mutex_unlock(struct k_mutex *mutex)
      BT_LE_ASSERT(mutex);
      BT_LE_ASSERT(mutex->handle);
  
