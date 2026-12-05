@@ -24,3 +24,5 @@
 /dependencies.lock
 /managed_components
 /target
+
+__pycache__
