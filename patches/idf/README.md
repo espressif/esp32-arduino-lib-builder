@@ -16,7 +16,7 @@ because `--reverse --check` skips patches already in the tree.
 | --- | --- |
 | `ble_iso_init_err_cleanup.diff` | Shared `esp_ble_iso`: clean up TX completion callback, registered `iso_cb`, and controller ISO host features when `bt_le_iso_init()` fails (upstream `78de701d28a`, `release/v6.2` backport MR `!55641`), so subsequent `bt_le_iso_init()` retries do not fail with `IsoCbRegExist`. Split into its own patch so `git apply --reverse --check` auto-skips it once `!55641` merges. |
 | `bluedroid_le_audio_iso_gatt.diff` | Bluedroid LE Audio: publish the ACL to the ISO host at GATTC connect, complete CIS channels when the ACL is lost, expose `bt_iso_big_tail_cb()` for pre-v4.5.0 broadcast-sink BIG callback re-arming, wait for service deletion, serve GATTS requests from the adapter-created table, report a clean end of discovery for a characteristic without descriptors, map `LE Set Host Feature` `Command Disallowed` to `-EBUSY` and check `BTM_GetNumAclLinks()` before `iso_disable_cis()` on deinit, and mark `bluedroid/server.h` UUID string helpers `const char *`. |
-| `le_audio_api_fixes.diff` | Shared `esp_ble_audio` / `esp_ble_iso`: clean up registered profile callbacks on `esp_ble_audio_common_deinit()` before host/lib teardown (keeping duplicate registration in an active session an error, using mutable static callback slots for non-unregisterable profiles, and gating v4.4.1 vs v4.5.0 `libble_audio.a` behavior on `LIB_EXPORTS_H_` for callback-list resets, broadcast-sink BIG callback re-arming, and TBS/CCP URI trailing-comma normalization + `0x2BB6` wire stripping so the patch works both before and after Zephyr LE Audio v4.5.0 MR `!55084` merges); and fix C++ / `-Wdiscarded-qualifiers` compilation issues in `audio.h`, `init.c`, and `zephyr/kernel.h` without altering `lib_abi.h`. |
+| `le_audio_api_fixes.diff` | Shared `esp_ble_audio` / `esp_ble_iso`: lazily initialize per-role `libble_audio.a` modules and `bt_le_l2cap_ots_init()` on demand via `bt_le_audio_res_ensure()` with `int_funcs` / `bt_le_audio_res_ready()` guards and selective reverse teardown (saving ~38–42 KB of heap when only a subset of BAP/CAP/VCP/MICP/CSIP/TBS/CCP/MCS/MCC/HAS/TMAP/GMAP roles is used); clean up registered profile callbacks on `esp_ble_audio_common_deinit()` before host/lib teardown (keeping duplicate registration in an active session an error, using mutable static callback slots for non-unregisterable profiles, and gating v4.4.1 vs v4.5.0 `libble_audio.a` behavior on `LIB_EXPORTS_H_` for callback-list resets, broadcast-sink BIG callback re-arming, and TBS/CCP URI trailing-comma normalization + `0x2BB6` wire stripping so the patch works both before and after Zephyr LE Audio v4.5.0 MR `!55084` merges); raise `ISO_TASK_STACK_SIZE` from `4096` to `4608` so RISC-V `esp32h4` does not hit a 16-byte stack protection fault in `iso_task`; and fix C++ / `-Wdiscarded-qualifiers` compilation issues in `audio.h`, `init.c`, and `zephyr/kernel.h` without altering `lib_abi.h`. |
 | `nimble_le_audio_lifecycle_discovery.diff` | NimBLE LE Audio: reset NimBLE's GATTS table in `bt_le_nimble_audio_init()` and propagate `-EBUSY` on active GAP/ACL/CIS-host-feature state, free and zero prior session profile GATT definitions after `ble_gatts_free_svcs()` (compatible with both pre- and post-`!55084` HAS handle guards), guard `iso_disable_cis()` against live NimBLE ACLs, fix teardown ordering for callbacks and the host mutex, reset subscription state between sessions, guard the host lock, preserve errno in the PACS API, report clean end of discovery without descriptors, and make GATT NRP remove idempotent after disconnect (duplicate complete is a no-op instead of `-ENODEV`). |
 | `protocomm_nimble_ext_adv.diff` | NimBLE protocomm: use the extended advertising APIs when `CONFIG_BT_NIMBLE_EXT_ADV` is enabled (including removing the configured instance in `protocomm_ble_stop()` even when a connection already stopped advertising with `BLE_HS_EALREADY`). The legacy `ble_gap_adv_set_fields()` is compiled out in that configuration, so WiFiProv/network provisioning previously failed with `Error setting advertisement data; rc = 8` (`BLE_HS_ENOTSUP`). |
 | `bluedroid_btm_sec_free_dev_mitm.diff` | Bluedroid: clear `security_required` in `btm_sec_free_dev()`. `btm_ble_io_capabilities_req()` ORs `BTM_SEC_IN_MITM` from that field into every pairing request/response, so a record reused for the same peer (deferred bond delete racing a fast reconnect, or a lingering record the list removal skipped) would otherwise force MITM on a re-pairing whose application explicitly asked for none. `btm_ble_set_encryption()` re-arms whatever each new pairing or encryption actually needs. |
@@ -35,21 +35,3 @@ git diff > ../../../patches/idf/<name>.diff
 
 The patches are generated against the pinned commit, so they apply cleanly there.
 On a drifted tree they fall back to a three-way merge.
-
-## Error-propagation contract (for upstream review)
-
-`esp_err_t` is `int`, and these wrappers propagate the underlying negative
-errno instead of flattening to `ESP_FAIL` — but only where a caller must
-branch on it:
-
-- `esp_ble_audio_common_init()` returns `-EBUSY` when GAP/ACL state forbids
-  the GATT reset, so callers can retry later instead of treating a busy host
-  as a dead one. `ESP_OK` (0) still means success everywhere.
-- The PACS setters return raw `err` so `-EALREADY` stays distinguishable
-  (first-value-wins re-commit), instead of collapsing every failure mode.
-- `*_register_cb()` keeps the old contract: any lib error (including a
-  duplicate within an active session) surfaces as `ESP_FAIL`. The tracking
-  tables only decide *deinit cleanup*, never success masking — a full table
-  refuses with `-ENOMEM` before touching the lib, so no untracked
-  registration can leak past deinit. Duplicate registration stays an error;
-  idempotent teardown (e.g. NRP remove after disconnect) returns 0.
