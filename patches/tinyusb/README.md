@@ -23,4 +23,5 @@ git diff -- src > ../../../patches/tinyusb/<name>.diff
 
 ## Patches
 
-None at the moment.
+- `dwc2_esp32_fs_trdt_and_isr.diff` (`src/portable/synopsys/dwc2/dwc2_esp32.h`): scales Full-Speed `GUSBCFG.TRDT` (`USBTRDTIM`) from `esp_clk_apb_freq()` in `dwc2_phy_update()` when AHB/APB runs below 60 MHz (fixing Isochronous IN CRC16 transaction errors on ESP32-H4's 32 MHz bus and reduced-clock FS configurations while keeping `TRDT = 5` at `>= 60 MHz`), and isolates DCD/HCD ISR wrappers per translation unit (`TUSB_DCD_H_` / `TUSB_HCD_H_`) so Device-only and Host-only builds never pull in the opposite controller driver even at `-O0`.
+- `weak_unused_drivers.diff` (`src/tusb_option.h`, `src/tusb.c`, `src/device/usbd.c`, `src/host/usbh.c`): adds opt-in `CFG_TUSB_DRIVER_WEAK` (default `0`) providing portable weak fallback stub definitions for Device/Host role entry points and API-driven built-in class drivers so prebuilt static archives (`libarduino_tinyusb.a`) omit unreferenced roles and class drivers (keeping callback-only `dfu_rtd` and `hub` strong).

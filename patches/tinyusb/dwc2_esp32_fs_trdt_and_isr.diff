@@ -1,0 +1,112 @@
+diff --git a/src/portable/synopsys/dwc2/dwc2_esp32.h b/src/portable/synopsys/dwc2/dwc2_esp32.h
+index c7a7d7d25..6e10bf09a 100644
+--- a/src/portable/synopsys/dwc2/dwc2_esp32.h
++++ b/src/portable/synopsys/dwc2/dwc2_esp32.h
+@@ -17,6 +17,7 @@
+ #include "freertos/task.h"
+ 
+ #include "esp_intr_alloc.h"
++#include "esp_private/esp_clk.h"
+ #include "soc/periph_defs.h"
+ 
+ // ESP32-S31 does not have USB_WRAP peripheral (HS-only with UTMI PHY)
+@@ -73,22 +74,48 @@ static const dwc2_controller_t _dwc2_controller[] = {
+ //--------------------------------------------------------------------+
+ //
+ //--------------------------------------------------------------------+
++#if (CFG_TUD_ENABLED && defined(TUSB_DCD_H_)) || \
++    (CFG_TUH_ENABLED && !CFG_TUH_MAX3421 && defined(TUSB_HCD_H_))
+ static intr_handle_t usb_ih[TU_ARRAY_SIZE(_dwc2_controller)];
+ 
+-static void dwc2_int_handler_wrap(void* arg) {
+-  const uint8_t rhport = tu_u16_low((uint16_t)(uintptr_t)arg);
+-  const tusb_role_t role = (tusb_role_t) tu_u16_high((uint16_t)(uintptr_t)arg);
+-#if CFG_TUD_ENABLED
+-  if (role == TUSB_ROLE_DEVICE) {
+-    dcd_int_handler(rhport);
++static void dwc2_int_set_raw(uint8_t rhport, bool enabled, intr_handler_t handler) {
++  if (enabled) {
++    if (usb_ih[rhport] == NULL && handler != NULL) {
++      esp_intr_alloc(_dwc2_controller[rhport].irqnum, ESP_INTR_FLAG_LOWMED,
++                     handler, (void*)(uintptr_t)rhport, &usb_ih[rhport]);
++    }
++  } else if (usb_ih[rhport] != NULL) {
++    esp_intr_free(usb_ih[rhport]);
++    usb_ih[rhport] = NULL;
+   }
++}
+ #endif
+-#if CFG_TUH_ENABLED && !CFG_TUH_MAX3421
++
++#if CFG_TUD_ENABLED && defined(TUSB_DCD_H_)
++static void dwc2_dcd_int_handler_wrap(void* arg) {
++  dcd_int_handler((uint8_t)(uintptr_t)arg);
++}
++
++TU_ATTR_ALWAYS_INLINE static inline void dwc2_dcd_int_enable(uint8_t rhport) {
++  dwc2_int_set_raw(rhport, true, dwc2_dcd_int_handler_wrap);
++}
++
++TU_ATTR_ALWAYS_INLINE static inline void dwc2_dcd_int_disable(uint8_t rhport) {
++  dwc2_int_set_raw(rhport, false, NULL);
++}
++#endif
++
++#if CFG_TUH_ENABLED && !CFG_TUH_MAX3421 && defined(TUSB_HCD_H_)
++static void dwc2_hcd_int_handler_wrap(void* arg) {
++  hcd_int_handler((uint8_t)(uintptr_t)arg, true);
++}
++
++TU_ATTR_ALWAYS_INLINE static inline void dwc2_int_set(uint8_t rhport, tusb_role_t role, bool enabled) {
+   if (role == TUSB_ROLE_HOST) {
+-    hcd_int_handler(rhport, true);
++    dwc2_int_set_raw(rhport, enabled, dwc2_hcd_int_handler_wrap);
+   }
+-#endif
+ }
++#endif
+ 
+ // MCU specific to enable dwc2 clock/power before any access to register
+ TU_ATTR_ALWAYS_INLINE static inline void dwc2_clock_init(uint8_t rhport, tusb_role_t role) {
+@@ -96,18 +123,6 @@ TU_ATTR_ALWAYS_INLINE static inline void dwc2_clock_init(uint8_t rhport, tusb_ro
+   (void) role;
+ }
+ 
+-TU_ATTR_ALWAYS_INLINE static inline void dwc2_int_set(uint8_t rhport, tusb_role_t role, bool enabled) {
+-  if (enabled) {
+-    esp_intr_alloc(_dwc2_controller[rhport].irqnum, ESP_INTR_FLAG_LOWMED,
+-                   dwc2_int_handler_wrap, (void*)(uintptr_t)tu_u16(role, rhport), &usb_ih[rhport]);
+-  } else {
+-    esp_intr_free(usb_ih[rhport]);
+-  }
+-}
+-
+-#define dwc2_dcd_int_enable(_rhport)  dwc2_int_set(_rhport, TUSB_ROLE_DEVICE, true)
+-#define dwc2_dcd_int_disable(_rhport) dwc2_int_set(_rhport, TUSB_ROLE_DEVICE, false)
+-
+ TU_ATTR_ALWAYS_INLINE static inline void dwc2_remote_wakeup_delay(void) {
+   vTaskDelay(pdMS_TO_TICKS(1));
+ }
+@@ -129,9 +144,19 @@ TU_ATTR_ALWAYS_INLINE static inline void dwc2_phy_deinit(dwc2_regs_t* dwc2, uint
+ 
+ // MCU specific PHY update, it is called AFTER init() and core reset
+ TU_ATTR_ALWAYS_INLINE static inline void dwc2_phy_update(dwc2_regs_t* dwc2, uint8_t hs_phy_type) {
+-  (void)dwc2;
+-  (void)hs_phy_type;
+-  // maybe usb_utmi_hal_disable()
++  if (hs_phy_type == GHWCFG2_HSPHY_NOT_SUPPORTED) {
++    // Full-speed PHY runs at 48 MHz; scale USB turnaround time (GUSBCFG.TRDT) when AHB/APB runs
++    // below 60 MHz (e.g. ESP32-H4 at 32 MHz AHB -> TRDT = 9; S2/S3/P4 at >= 80 MHz -> TRDT = 5).
++    const uint32_t ahb_hz = (uint32_t) esp_clk_apb_freq();
++    uint32_t trdt = 5u;
++    if (ahb_hz > 0 && ahb_hz < 60000000u) {
++      trdt = ((192000000u + ahb_hz - 1u) / ahb_hz) + 3u;
++      if (trdt > 0xFu) {
++        trdt = 0xFu;
++      }
++    }
++    dwc2->gusbcfg = (dwc2->gusbcfg & ~GUSBCFG_TRDT_Msk) | (trdt << GUSBCFG_TRDT_Pos);
++  }
+ }
+ 
+ //--------------------------------------------------------------------+

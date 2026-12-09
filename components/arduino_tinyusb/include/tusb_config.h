@@ -94,6 +94,7 @@ extern "C" {
 #endif
 #define CFG_TUSB_RHPORT0_MODE       OPT_MODE_DEVICE
 #define CFG_TUSB_OS                 OPT_OS_FREERTOS
+#define CFG_TUSB_DRIVER_WEAK        1
 #define BOARD_TUD_RHPORT			0
 
 /* USB DMA on some MCUs can only access a specific SRAM region with restriction on alignment.

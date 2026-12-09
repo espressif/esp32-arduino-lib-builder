@@ -1,0 +1,237 @@
+diff --git a/src/device/usbd.c b/src/device/usbd.c
+index 5471e132d..e4013e43e 100644
+--- a/src/device/usbd.c
++++ b/src/device/usbd.c
+@@ -149,6 +149,89 @@ CFG_TUD_MEM_SECTION static struct {
+     #define DRIVER_NAME(_name) NULL
+   #endif
+ 
++#if CFG_TUSB_DRIVER_WEAK
++#define TUD_WEAK_DRIVER_BASE(_p) \
++  TU_ATTR_WEAK void _p##_init(void) {} \
++  TU_ATTR_WEAK void _p##_reset(uint8_t rhport) { (void) rhport; } \
++  TU_ATTR_WEAK uint16_t _p##_open(uint8_t rhport, tusb_desc_interface_t const * itf, uint16_t max_len) { \
++    (void) rhport; (void) itf; (void) max_len; return 0; \
++  } \
++  TU_ATTR_WEAK bool _p##_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const * req) { \
++    (void) rhport; (void) stage; (void) req; return false; \
++  }
++
++#define TUD_WEAK_DRIVER(_p) \
++  TUD_WEAK_DRIVER_BASE(_p) \
++  TU_ATTR_WEAK bool _p##_deinit(void) { return true; } \
++  TU_ATTR_WEAK bool _p##_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t res, uint32_t xferred) { \
++    (void) rhport; (void) ep_addr; (void) res; (void) xferred; return false; \
++  }
++
++#if CFG_TUD_CDC
++TUD_WEAK_DRIVER(cdcd)
++#endif
++#if CFG_TUD_MSC
++TUD_WEAK_DRIVER_BASE(mscd)
++TU_ATTR_WEAK bool mscd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t res, uint32_t xferred) {
++  (void) rhport; (void) ep_addr; (void) res; (void) xferred; return false;
++}
++#endif
++#if CFG_TUD_HID
++TUD_WEAK_DRIVER(hidd)
++#endif
++#if CFG_TUD_AUDIO
++TUD_WEAK_DRIVER(audiod)
++TU_ATTR_WEAK bool audiod_xfer_isr(uint8_t rhport, uint8_t ep_addr, xfer_result_t res, uint32_t xferred) {
++  (void) rhport; (void) ep_addr; (void) res; (void) xferred; return false;
++}
++TU_ATTR_WEAK void audiod_sof_isr(uint8_t rhport, uint32_t frame_count) {
++  (void) rhport; (void) frame_count;
++}
++#endif
++#if CFG_TUD_VIDEO
++TUD_WEAK_DRIVER(videod)
++#endif
++#if CFG_TUD_MIDI
++TUD_WEAK_DRIVER(midid)
++#endif
++#if CFG_TUD_MIDI2
++TUD_WEAK_DRIVER(midi2d)
++#endif
++#if CFG_TUD_VENDOR
++TUD_WEAK_DRIVER(vendord)
++#endif
++#if CFG_TUD_USBTMC
++TU_ATTR_WEAK void usbtmcd_init_cb(void) {}
++TU_ATTR_WEAK bool usbtmcd_deinit(void) { return true; }
++TU_ATTR_WEAK void usbtmcd_reset_cb(uint8_t rhport) { (void) rhport; }
++TU_ATTR_WEAK uint16_t usbtmcd_open_cb(uint8_t rhport, tusb_desc_interface_t const * itf, uint16_t max_len) {
++  (void) rhport; (void) itf; (void) max_len; return 0;
++}
++TU_ATTR_WEAK bool usbtmcd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const * req) {
++  (void) rhport; (void) stage; (void) req; return false;
++}
++TU_ATTR_WEAK bool usbtmcd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t res, uint32_t xferred) {
++  (void) rhport; (void) ep_addr; (void) res; (void) xferred; return false;
++}
++#endif
++#if CFG_TUD_DFU
++TUD_WEAK_DRIVER_BASE(dfu_moded)
++TU_ATTR_WEAK bool dfu_moded_deinit(void) { return true; }
++#endif
++#if CFG_TUD_ECM_RNDIS || CFG_TUD_NCM
++TUD_WEAK_DRIVER(netd)
++#endif
++#if CFG_TUD_BTH
++TUD_WEAK_DRIVER(btd)
++#endif
++#if CFG_TUD_MTP
++TUD_WEAK_DRIVER(mtpd)
++#endif
++#if CFG_TUD_PRINTER
++TUD_WEAK_DRIVER(printerd)
++#endif
++#endif // CFG_TUSB_DRIVER_WEAK
++
+ // Built-in class drivers
+ static const usbd_class_driver_t _usbd_driver[] = {
+   #if CFG_TUD_CDC
+diff --git a/src/host/usbh.c b/src/host/usbh.c
+index e307bb5e5..e1739cf18 100644
+--- a/src/host/usbh.c
++++ b/src/host/usbh.c
+@@ -233,6 +233,43 @@ CFG_TUH_MEM_SECTION static usbh_epbuf_t _usbh_epbuf;
+   #define DRIVER_NAME(_name)  NULL
+ #endif
+ 
++#if CFG_TUSB_DRIVER_WEAK
++#define TUH_WEAK_DRIVER_XFER(_p, _xfer_fn) \
++  TU_ATTR_WEAK bool _p##_init(void) { return true; } \
++  TU_ATTR_WEAK bool _p##_deinit(void) { return true; } \
++  TU_ATTR_WEAK uint16_t _p##_open(uint8_t rhport, uint8_t daddr, tusb_desc_interface_t const * itf, uint16_t max_len) { \
++    (void) rhport; (void) daddr; (void) itf; (void) max_len; return 0; \
++  } \
++  TU_ATTR_WEAK bool _p##_set_config(uint8_t daddr, uint8_t itf_num) { \
++    (void) daddr; (void) itf_num; return false; \
++  } \
++  TU_ATTR_WEAK bool _xfer_fn(uint8_t daddr, uint8_t ep_addr, xfer_result_t res, uint32_t xferred) { \
++    (void) daddr; (void) ep_addr; (void) res; (void) xferred; return false; \
++  } \
++  TU_ATTR_WEAK void _p##_close(uint8_t daddr) { (void) daddr; }
++
++#define TUH_WEAK_DRIVER(_p) TUH_WEAK_DRIVER_XFER(_p, _p##_xfer_cb)
++
++#if CFG_TUH_CDC
++TUH_WEAK_DRIVER(cdch)
++#endif
++#if CFG_TUH_MSC
++TUH_WEAK_DRIVER(msch)
++#endif
++#if CFG_TUH_HID
++TUH_WEAK_DRIVER(hidh)
++#endif
++#if CFG_TUH_MIDI
++TUH_WEAK_DRIVER(midih)
++#endif
++#if CFG_TUH_MIDI2
++TUH_WEAK_DRIVER(midih2)
++#endif
++#if CFG_TUH_VENDOR
++TUH_WEAK_DRIVER_XFER(cush, cush_isr)
++#endif
++#endif // CFG_TUSB_DRIVER_WEAK
++
+ static usbh_class_driver_t const usbh_class_drivers[] = {
+   #if CFG_TUH_CDC
+   {
+diff --git a/src/tusb.c b/src/tusb.c
+index 78ee7aeda..bae3dc690 100644
+--- a/src/tusb.c
++++ b/src/tusb.c
+@@ -59,6 +59,71 @@ TU_ATTR_WEAK void* tusb_app_phys_to_virt(void *phys_addr) {
+   return phys_addr;
+ }
+ 
++#if CFG_TUSB_DRIVER_WEAK
++#if CFG_TUD_ENABLED
++TU_ATTR_WEAK bool tud_rhport_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
++  (void) rhport; (void) rh_init;
++  return false;
++}
++TU_ATTR_WEAK bool tud_inited(void) {
++  return false;
++}
++TU_ATTR_WEAK bool tud_deinit(uint8_t rhport) {
++  (void) rhport;
++  return false;
++}
++TU_ATTR_WEAK void dcd_int_handler(uint8_t rhport) {
++  (void) rhport;
++}
++TU_ATTR_WEAK bool usbd_edpt_claim(uint8_t rhport, uint8_t ep_addr) {
++  (void) rhport; (void) ep_addr;
++  return false;
++}
++TU_ATTR_WEAK bool usbd_edpt_release(uint8_t rhport, uint8_t ep_addr) {
++  (void) rhport; (void) ep_addr;
++  return false;
++}
++TU_ATTR_WEAK bool usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t * buffer, uint16_t total_bytes, bool is_isr) {
++  (void) rhport; (void) ep_addr; (void) buffer; (void) total_bytes; (void) is_isr;
++  return false;
++}
++TU_ATTR_WEAK bool usbd_edpt_xfer_fifo(uint8_t rhport, uint8_t ep_addr, tu_fifo_t * ff, uint16_t total_bytes, bool is_isr) {
++  (void) rhport; (void) ep_addr; (void) ff; (void) total_bytes; (void) is_isr;
++  return false;
++}
++#endif
++
++#if CFG_TUH_ENABLED
++TU_ATTR_WEAK bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
++  (void) rhport; (void) rh_init;
++  return false;
++}
++TU_ATTR_WEAK bool tuh_inited(void) {
++  return false;
++}
++TU_ATTR_WEAK bool tuh_deinit(uint8_t rhport) {
++  (void) rhport;
++  return false;
++}
++TU_ATTR_WEAK void hcd_int_handler(uint8_t rhport, bool in_isr) {
++  (void) rhport; (void) in_isr;
++}
++TU_ATTR_WEAK bool usbh_edpt_claim(uint8_t dev_addr, uint8_t ep_addr) {
++  (void) dev_addr; (void) ep_addr;
++  return false;
++}
++TU_ATTR_WEAK bool usbh_edpt_release(uint8_t dev_addr, uint8_t ep_addr) {
++  (void) dev_addr; (void) ep_addr;
++  return false;
++}
++TU_ATTR_WEAK bool usbh_edpt_xfer_with_callback(uint8_t dev_addr, uint8_t ep_addr, uint8_t * buffer, uint16_t total_bytes,
++                                               tuh_xfer_cb_t complete_cb, uintptr_t user_data) {
++  (void) dev_addr; (void) ep_addr; (void) buffer; (void) total_bytes; (void) complete_cb; (void) user_data;
++  return false;
++}
++#endif
++#endif
++
+ //--------------------------------------------------------------------+
+ // Public API
+ //--------------------------------------------------------------------+
+diff --git a/src/tusb_option.h b/src/tusb_option.h
+index 24f802b73..8aa2bfea6 100644
+--- a/src/tusb_option.h
++++ b/src/tusb_option.h
+@@ -597,6 +597,14 @@
+   #define CFG_TUSB_OS_INC_PATH  CFG_TUSB_OS_INC_PATH_DEFAULT
+ #endif
+ 
++// Allow linker to discard unused USB roles and built-in class drivers when TinyUSB
++// is linked from a prebuilt static library with multiple classes enabled.
++// Note: callback-only applications that do not call any public tud_<class>_*() or
++// tuh_<class>_*() API should leave this disabled (0).
++#ifndef CFG_TUSB_DRIVER_WEAK
++  #define CFG_TUSB_DRIVER_WEAK 0
++#endif
++
+ //--------------------------------------------------------------------
+ // Device Options (Default)
+ //--------------------------------------------------------------------
