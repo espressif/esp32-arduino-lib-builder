@@ -372,7 +372,7 @@ index 460ba37ae68..3a23809053f 100644
 +{
 +    struct bt_iso_big_cb *cb = NULL;
 +
-+    SYS_SLIST_PEEK_TAIL_CONTAINER(&iso_big_cbs, cb, _node);
++    cb = SYS_SLIST_PEEK_TAIL_CONTAINER(&iso_big_cbs, cb, _node);
 +    return cb;
 +}
 +
