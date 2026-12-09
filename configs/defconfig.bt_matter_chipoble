@@ -1,5 +1,5 @@
 #
-# BT matter harvest (libbt.matter.a): esp32c3, esp32c5, esp32h2 only.
+# BT matter harvest (libbt.matter.a): esp32c3, esp32c5, esp32h2, esp32h4.
 # Appended to the primary idf-libs sdkconfig list; not a standalone chip defconfig.
 # ESP-Matter BLE optimizations — docs/en/optimizations.rst#ble-optimizations
 #
@@ -16,6 +16,7 @@ CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
 CONFIG_BT_NIMBLE_MAX_CCCDS=2
 CONFIG_BT_NIMBLE_GATT_MAX_PROCS=1
 
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=4096
 CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=10
 CONFIG_BT_NIMBLE_MSYS_1_BLOCK_SIZE=100
 CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=4
@@ -33,3 +34,54 @@ CONFIG_NIMBLE_MAX_CONNECTIONS=1
 CONFIG_NIMBLE_MAX_CCCDS=2
 # CONFIG_NIMBLE_ROLE_CENTRAL is not set
 # CONFIG_NIMBLE_ROLE_OBSERVER is not set
+
+# LE Audio off: the audio CCCD count would fail the build-time assert against
+# the pool of 2 above (esp_ble_audio/host/adapter/nimble/init.c). Noop on
+# targets without SOC_BLE_AUDIO_SUPPORTED.
+# CONFIG_BT_ISO_CENTRAL is not set
+# CONFIG_BT_ISO_PERIPHERAL is not set
+# CONFIG_BT_ISO_BROADCASTER is not set
+# CONFIG_BT_ISO_SYNC_RECEIVER is not set
+# CONFIG_BT_LE_ISO_SUPPORT is not set
+# CONFIG_BT_BAP_UNICAST_SERVER is not set
+# CONFIG_BT_BAP_UNICAST_CLIENT is not set
+# CONFIG_BT_BAP_BROADCAST_SOURCE is not set
+# CONFIG_BT_BAP_SCAN_DELEGATOR is not set
+# CONFIG_BT_BAP_BROADCAST_SINK is not set
+# CONFIG_BT_BAP_BROADCAST_ASSISTANT is not set
+# CONFIG_BT_CAP_ACCEPTOR is not set
+# CONFIG_BT_CAP_INITIATOR is not set
+# CONFIG_BT_CAP_COMMANDER is not set
+# CONFIG_BT_CAP_HANDOVER is not set
+# CONFIG_BT_CSIP_SET_MEMBER is not set
+# CONFIG_BT_CSIP_SET_COORDINATOR is not set
+# CONFIG_BT_VCP_VOL_REND is not set
+# CONFIG_BT_VCP_VOL_CTLR is not set
+# CONFIG_BT_MICP_MIC_DEV is not set
+# CONFIG_BT_MICP_MIC_CTLR is not set
+# CONFIG_BT_MCS is not set
+# CONFIG_BT_MCC is not set
+# CONFIG_BT_TBS is not set
+# CONFIG_BT_CCP_CALL_CONTROL_SERVER is not set
+# CONFIG_BT_CCP_CALL_CONTROL_CLIENT is not set
+# CONFIG_BT_TMAP is not set
+# CONFIG_BT_GMAP is not set
+# CONFIG_BT_PBP is not set
+# CONFIG_BT_HAS is not set
+# CONFIG_BT_HAS_CLIENT is not set
+
+# These select BT_AUDIO through hidden symbols, so they need their own lines.
+# CONFIG_BT_TBS_CLIENT_GTBS is not set
+# CONFIG_BT_TBS_CLIENT_TBS is not set
+# Non-zero instance counts re-enable the hidden services.
+CONFIG_BT_VOCS_MAX_INSTANCE_COUNT=0
+CONFIG_BT_VOCS_CLIENT_MAX_INSTANCE_COUNT=0
+CONFIG_BT_AICS_MAX_INSTANCE_COUNT=0
+CONFIG_BT_AICS_CLIENT_MAX_INSTANCE_COUNT=0
+CONFIG_BT_VCP_VOL_REND_VOCS_INSTANCE_COUNT=0
+CONFIG_BT_VCP_VOL_REND_AICS_INSTANCE_COUNT=0
+CONFIG_BT_VCP_VOL_CTLR_MAX_VOCS_INST=0
+CONFIG_BT_VCP_VOL_CTLR_MAX_AICS_INST=0
+CONFIG_BT_MICP_MIC_DEV_AICS_INSTANCE_COUNT=0
+CONFIG_BT_MICP_MIC_CTLR_MAX_AICS_INST=0
+CONFIG_BT_HAS_PRESET_COUNT=0
