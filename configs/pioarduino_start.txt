@@ -41,6 +41,44 @@ build_mcu = board_config.get("build.mcu", "").lower()
 flatten_cppdefines = env.Flatten(env['CPPDEFINES'])
 
 #
+# Opt-in Zigbee archives. Keep libespressif__esp-zigbee-lib gated here (rather
+# than in default SDK LIBS) so non-Zigbee builds on Spinel-UART targets do not
+# force-load OpenThread Spinel constructors, and scan it with --whole-archive
+# before the prebuilts so strong platform overrides win without pulling the
+# duplicate Spinel UART object from libesp-zigbee-idf.remote.
+#
+_zigbee_native_mcus = ("esp32c5", "esp32c6", "esp32h2", "esp32h4", "esp32s31")
+_zigbee_remote_mcus = ("esp32", "esp32s2", "esp32s3", "esp32c3")
+if build_mcu in _zigbee_native_mcus or build_mcu in _zigbee_remote_mcus:
+    _zigbee_radio_lib = (
+        "-lesp-zigbee-idf.native.release"
+        if build_mcu in _zigbee_native_mcus
+        else "-lesp-zigbee-idf.remote.release"
+    )
+    if "ZIGBEE_MODE_ZCZR" in flatten_cppdefines:
+        env.Append(
+            LIBS=[
+                "-Wl,--whole-archive",
+                "-lespressif__esp-zigbee-lib",
+                "-Wl,--no-whole-archive",
+                "-lesp-zigbee-core.zczr.release",
+                _zigbee_radio_lib,
+                "-lesp-zigbee.release",
+            ]
+        )
+    elif "ZIGBEE_MODE_ED" in flatten_cppdefines:
+        env.Append(
+            LIBS=[
+                "-Wl,--whole-archive",
+                "-lespressif__esp-zigbee-lib",
+                "-Wl,--no-whole-archive",
+                "-lesp-zigbee-core.zed.release",
+                _zigbee_radio_lib,
+                "-lesp-zigbee.release",
+            ]
+        )
+
+#
 # C5 Matter: one published folder, two archives (Wi-Fi vs Matter-over-Thread).
 # Arduino IDE picks via Tools → Matter Network. PIO has no menu: Wi-Fi is
 # the documented default; set ARDUINO_MATTER_NETWORK_THREAD for .thread.a.
