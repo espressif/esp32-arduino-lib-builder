@@ -89,9 +89,6 @@ class LinkArchiveExportTest(unittest.TestCase):
             [str(flag) for flag in env.subst_list("$_LIBFLAGS")[0]],
             [
                 "-luser",
-                "-lesp-zigbee-core.zczr.release",
-                "-lesp-zigbee.release",
-                "-lesp-zigbee-idf.native.release",
                 "-lriscv",
                 WHOLE,
                 NO_WHOLE,
@@ -100,6 +97,9 @@ class LinkArchiveExportTest(unittest.TestCase):
                 NO_WHOLE,
                 "-lafter",
                 "-lm",
+                "-lesp-zigbee-core.zczr.release",
+                "-lesp-zigbee.release",
+                "-lesp-zigbee-idf.native.release",
             ],
         )
 

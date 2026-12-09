@@ -58,14 +58,33 @@ if "_SDK_DEFAULT_LIBFLAGS" not in env and any(lib in _archive_options for lib in
         _LIBFLAGS=_sdk_libflags,
     )
 
-
-        for lib in env.Flatten(env.get("LIBS", [])):
-            if lib in _archive_options:
-                append_libraries()
-                flags.append(lib)
-            else:
-                libraries.append(lib)
-        append_libraries()
-        return flags
-
-    env.Replace(_SDK_DEFAULT_LIBFLAGS=env["_LIBFLAGS"], _LIBFLAGS=_sdk_libflags)
+# After the SDK libs. The component archive is --whole-archive and defines
+# esp_zigbee_radio_spinel_config_uart; libesp-zigbee-idf.remote must be scanned
+# later so its copy of that object is not pulled in.
+if "ZIGBEE_MODE_ZCZR" in flatten_cppdefines:
+    env.Append(
+        LIBS=[
+            "-lesp-zigbee-core.zczr.release",
+            "-lesp-zigbee.release"
+        ]
+    )
+if "ZIGBEE_MODE_ZCZR" in flatten_cppdefines and build_mcu in ["esp32c5", "esp32c6", "esp32h2", "esp32s31"]:
+    env.Append(
+        LIBS=[
+            "-lesp-zigbee-idf.native.release"
+        ]
+    )
+if "ZIGBEE_MODE_ED" in flatten_cppdefines and build_mcu in ["esp32c5", "esp32c6", "esp32h2", "esp32s31"]:
+    env.Append(
+        LIBS=[
+            "-lesp-zigbee-core.zed.release",
+            "-lesp-zigbee-idf.native.release",
+            "-lesp-zigbee.release"
+        ]
+    )
+if ("ZIGBEE_MODE_ZCZR" in flatten_cppdefines or "ZIGBEE_MODE_ED" in flatten_cppdefines) and build_mcu in ["esp32", "esp32s2", "esp32s3", "esp32c3"]:
+    env.Append(
+        LIBS=[
+            "-lesp-zigbee-idf.remote.release"
+        ]
+    )
