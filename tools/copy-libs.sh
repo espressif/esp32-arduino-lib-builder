@@ -306,6 +306,14 @@ if [ "$IDF_TARGET" = "esp32" ]; then
 fi
 set -- $str
 for item; do
+	# CMake's WHOLE_ARCHIVE markers apply to the archives between them.
+	# Moving these to ld_flags separates them from those archives.
+	case "$item" in
+		-Wl,--whole-archive|-Wl,--no-whole-archive)
+			LD_LIBS+="$item "
+			continue
+			;;
+	esac
 	prefix="${item:0:1}"
 	if [ "$prefix" = "-" ]; then
 		if [ "${item:0:10}" != "-Wl,--Map=" ]; then

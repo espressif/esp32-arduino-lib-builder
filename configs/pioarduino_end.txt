@@ -9,3 +9,63 @@
             "build.partitions", "default.csv")).replace(".csv", "").replace("-", "_")
     ]
 )
+
+# Keep archive options in LIBS so they stay next to the libraries they affect.
+# SCons normally adds "-l" to every string in LIBS; pass these options through
+# and let the existing formatter process the ordinary libraries in between.
+_archive_options = ("-Wl,--whole-archive", "-Wl,--no-whole-archive")
+if "_SDK_DEFAULT_LIBFLAGS" not in env and any(lib in _archive_options for lib in env.Flatten(env.get("LIBS", []))):
+    from SCons.Subst import SUBST_CMD, SUBST_SIG
+
+    _group_prefix = []
+    _group_suffix = []
+
+    def _sdk_libflags(target, source, env, for_signature):
+        flags = []
+        libraries = []
+        mode = SUBST_SIG if for_signature else SUBST_CMD
+
+        def append_libraries():
+            if libraries:
+                scope = env.Override({"LIBS": libraries})
+                flags.extend(scope.subst_list("$_SDK_DEFAULT_LIBFLAGS", mode, target=target, source=source)[0])
+                libraries.clear()
+
+        for lib in env.Flatten(env.get("LIBS", [])):
+            if lib in _archive_options:
+                append_libraries()
+                flags.append(lib)
+            else:
+                libraries.append(lib)
+        append_libraries()
+        prefix_flags = [flag for value in _group_prefix for flag in str(value).split()]
+        suffix_flags = [flag for value in _group_suffix for flag in str(value).split()]
+        return prefix_flags + flags + suffix_flags
+
+    def _insert_group_flag(index, value):
+        _group_prefix.insert(index, value)
+
+    def _append_group_flag(value):
+        _group_suffix.append(value)
+
+    # PlatformIO mutates _LIBFLAGS with insert()/append() after this script is
+    # loaded. Preserve its callable type while capturing those group flags.
+    _sdk_libflags.insert = _insert_group_flag
+    _sdk_libflags.append = _append_group_flag
+
+    env.Replace(
+        _SDK_DEFAULT_LIBFLAGS=env["_LIBFLAGS"],
+        _LIBFLAGS=_sdk_libflags,
+    )
+
+
+        for lib in env.Flatten(env.get("LIBS", [])):
+            if lib in _archive_options:
+                append_libraries()
+                flags.append(lib)
+            else:
+                libraries.append(lib)
+        append_libraries()
+        return flags
+
+    env.Replace(_SDK_DEFAULT_LIBFLAGS=env["_LIBFLAGS"], _LIBFLAGS=_sdk_libflags)
