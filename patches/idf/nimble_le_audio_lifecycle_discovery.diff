@@ -237,7 +237,7 @@ index e1690641325..dabf192651c 100644
  
  int bt_le_nimble_tbs_deinit(uint8_t bearer_index);
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/init.c b/components/bt/esp_ble_audio/host/adapter/nimble/init.c
-index 7eff7f8d17a..27c70396bb5 100644
+index be7be8e4310..ef2bb72e854 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/init.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/init.c
 @@ -14,6 +14,7 @@
@@ -248,7 +248,7 @@ index 7eff7f8d17a..27c70396bb5 100644
  #include "host/ble_gatt.h"
  #include "services/gap/ble_svc_gap.h"
  #include "services/gatt/ble_svc_gatt.h"
-@@ -174,6 +175,31 @@ int bt_le_nimble_audio_init(void)
+@@ -173,6 +174,31 @@ int bt_le_nimble_audio_init(void)
          return err;
      }
  
@@ -280,7 +280,7 @@ index 7eff7f8d17a..27c70396bb5 100644
  #if CONFIG_BT_CSIP_SET_MEMBER
      bt_le_nimble_csis_state_reset();
  #endif /* CONFIG_BT_CSIP_SET_MEMBER */
-@@ -186,10 +212,12 @@ int bt_le_nimble_audio_init(void)
+@@ -185,10 +211,12 @@ int bt_le_nimble_audio_init(void)
  #if CONFIG_BT_MCS
      bt_le_nimble_mcs_state_reset();
  #endif /* CONFIG_BT_MCS */
@@ -297,7 +297,7 @@ index 7eff7f8d17a..27c70396bb5 100644
  
      ble_svc_gap_init();
  
-@@ -470,8 +498,12 @@ void bt_le_nimble_audio_deinit(void)
+@@ -469,8 +497,12 @@ void bt_le_nimble_audio_deinit(void)
  {
      LOG_DBG("[N]AudioDeinit");
  
@@ -313,7 +313,7 @@ index 7eff7f8d17a..27c70396bb5 100644
  
  int bt_le_nimble_audio_start(void *info)
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
-index 6a5c51fdba2..0f46d678045 100644
+index 52ed88764c4..f1caec19751 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
 @@ -9,6 +9,7 @@
@@ -345,7 +345,7 @@ index 6a5c51fdba2..0f46d678045 100644
  {
      bool ascs_added = false;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
-index 95b2995897a..7be680afc75 100644
+index f881c2aa05c..931f42e0d0a 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
 @@ -9,6 +9,7 @@
@@ -372,7 +372,7 @@ index 95b2995897a..7be680afc75 100644
  {
      bool bass_added = false;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
-index 0acf7036ff9..8debcfc7be4 100644
+index e6c4d142b92..8254efaf231 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
 @@ -75,6 +75,16 @@ int bt_le_nimble_cas_attr_handle_set(void)
@@ -404,7 +404,7 @@ index 0acf7036ff9..8debcfc7be4 100644
  #else /* CONFIG_BT_CAP_ACCEPTOR_SET_MEMBER */
      ARG_UNUSED(csis_svc_p);
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
-index f7cd3af61c5..2c614241c14 100644
+index 4d015430eb0..8f941fe25a7 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
 @@ -9,6 +9,7 @@
@@ -473,10 +473,10 @@ index f7cd3af61c5..2c614241c14 100644
      return 0;
  }
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
-index c960d34b5d4..cb8a3a483dc 100644
+index 7a0e1b07803..af6486d715f 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
-@@ -213,6 +213,19 @@ static int has_svc_check(void)
+@@ -197,6 +197,19 @@ static int has_svc_check(void)
      return 0;
  }
  
@@ -497,7 +497,7 @@ index c960d34b5d4..cb8a3a483dc 100644
  {
      bool has_added = false;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
-index 928fdd84cc4..2ad4e62a0d0 100644
+index 895b2488ee5..d75883f160c 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
 @@ -633,8 +633,19 @@ static int inc_ots_svc_init(void)
@@ -531,7 +531,7 @@ index 928fdd84cc4..2ad4e62a0d0 100644
  
      gatt_svc_gmcs[0].includes = (const struct ble_gatt_svc_def **)gmcs_inc_svcs;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
-index 8866267d253..705dbedae19 100644
+index 760c30252a3..fb1d8c03769 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
 @@ -348,6 +348,19 @@ static void inc_aics_svc_init(struct inc_aics_inst *inst,
@@ -555,7 +555,7 @@ index 8866267d253..705dbedae19 100644
  }
  
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
-index 9a72c350c97..478f524fb5a 100644
+index 940a7a3f91d..36eff1bbdc5 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
 @@ -347,14 +347,12 @@ int bt_le_nimble_tbs_attr_handle_set(void)
@@ -629,7 +629,7 @@ index 9a72c350c97..478f524fb5a 100644
      free(tbs_svc_defs[i]);
      tbs_svc_defs[i] = NULL;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
-index 70ffec45a4f..c0d770fe3bc 100644
+index 4de10b13bae..2714c558431 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
 @@ -8,6 +8,7 @@
@@ -667,7 +667,7 @@ index 70ffec45a4f..c0d770fe3bc 100644
      inc_aics_svc_count = 0;
  }
 diff --git a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c b/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c
-index d365f03fae1..f10fc081a40 100644
+index 13f6e114f2d..35002d1cdd8 100644
 --- a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c
 +++ b/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c
 @@ -259,6 +259,53 @@ static void gattc_db_dsc_cccd_store(sys_slist_t *chrc_list,
@@ -807,8 +807,8 @@ index d365f03fae1..f10fc081a40 100644
 +     * matching Zephyr rather than returning -ENODEV. */
      params->func(conn, found, params);
  
-     /* Discovery writes each CCC once and bt_gatt_subscribe() does not write it, so a
-@@ -1543,11 +1551,10 @@ void bt_le_nimble_gattc_db_remove(uint16_t conn_handle)
+     return rc;
+@@ -1498,11 +1506,10 @@ void bt_le_nimble_gattc_db_remove(uint16_t conn_handle)
   * valid handle, so the free marker is UINT16_MAX. */
  void bt_le_nimble_gattc_db_init(void)
  {
@@ -825,10 +825,10 @@ index d365f03fae1..f10fc081a40 100644
  
  /* Free each slot's discovery nodes on deinit so an init/deinit/re-init cycle stays
 diff --git a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.nrp.c b/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.nrp.c
-index 298362c365d..3981645b4d8 100644
+index cd78c2aa300..81c54e549bc 100644
 --- a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.nrp.c
 +++ b/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.nrp.c
-@@ -888,13 +888,17 @@ int bt_le_nimble_gatt_nrp_remove(struct bt_conn *conn, uint8_t type, void *param
+@@ -883,13 +883,17 @@ int bt_le_nimble_gatt_nrp_remove(struct bt_conn *conn, uint8_t type, void *param
  
      nrp = gatt_nrp_find(conn->handle);
      if (nrp == NULL) {
@@ -938,10 +938,10 @@ index 9d28ba32d75..0b48f0ae723 100644
  #endif /* CONFIG_BT_ISO_UNICAST */
  }
 diff --git a/components/bt/esp_ble_iso/host/common/gatt.c b/components/bt/esp_ble_iso/host/common/gatt.c
-index 0cc12463f11..523738f945b 100644
+index ac5800da056..c75e7df322b 100644
 --- a/components/bt/esp_ble_iso/host/common/gatt.c
 +++ b/components/bt/esp_ble_iso/host/common/gatt.c
-@@ -1280,6 +1280,17 @@ static void gattc_sub_clear(struct bt_conn *conn)
+@@ -1207,6 +1207,17 @@ static void gattc_sub_clear(struct bt_conn *conn)
      bt_addr_le_copy(&sub->peer, BT_ADDR_LE_ANY);
  }
  
@@ -959,7 +959,7 @@ index 0cc12463f11..523738f945b 100644
  _IDF_ONLY
  struct gattc_sub *bt_gattc_sub_find(struct bt_conn *conn)
  {
-@@ -1424,12 +1435,20 @@ int bt_gatt_subscribe(struct bt_conn *conn, struct bt_gatt_subscribe_params *par
+@@ -1344,12 +1355,20 @@ int bt_gatt_subscribe(struct bt_conn *conn, struct bt_gatt_subscribe_params *par
                  return err;
              }
  
@@ -1047,10 +1047,10 @@ index 9af7d2d6300..d0f1e038009 100644
  
      /* Last: iso_task has exited and the callbacks above are gone, so nothing
 diff --git a/components/bt/esp_ble_iso/host/common/include/common/gatt.h b/components/bt/esp_ble_iso/host/common/include/common/gatt.h
-index dfb1874fe2c..eaabefc9ead 100644
+index d48aa3c2506..bd01346335c 100644
 --- a/components/bt/esp_ble_iso/host/common/include/common/gatt.h
 +++ b/components/bt/esp_ble_iso/host/common/include/common/gatt.h
-@@ -333,6 +333,12 @@ int bt_gattc_disc_start(uint16_t conn_handle);
+@@ -310,6 +310,12 @@ int bt_gattc_disc_start(uint16_t conn_handle);
  
  struct gattc_sub *bt_gattc_sub_find(struct bt_conn *conn);
  
@@ -1087,4 +1087,24 @@ index d41a74c9cc4..ea21e6f6356 100644
  /* For the app-facing api/ wrappers, which run on the application's own tasks:
   * acquire, or bail out with the caller's failure value so a task holding a lock
   * of its own never waits here indefinitely - that is the AB-BA edge that
+diff --git a/components/bt/esp_ble_iso/host/common/iso.c b/components/bt/esp_ble_iso/host/common/iso.c
+index 830596132d2..c8e7f78531c 100644
+--- a/components/bt/esp_ble_iso/host/common/iso.c
++++ b/components/bt/esp_ble_iso/host/common/iso.c
+@@ -923,6 +923,16 @@ int bt_le_iso_init(void)
+     err = bt_le_nimble_iso_init();
+ #endif
+     if (err) {
++        /* Undo the above, or every later init fails with IsoCbRegExist. */
++#if CONFIG_BT_ISO_TX
++        r_ble_ll_isoal_tx_comp_cb_set(NULL);
++#endif /* CONFIG_BT_ISO_TX */
++
++        bt_le_host_lock();
++        bt_le_iso_cb_unregister(&iso_cb);
++        bt_le_host_unlock();
++
++        iso_features_unset();
+         return err;
+     }
  

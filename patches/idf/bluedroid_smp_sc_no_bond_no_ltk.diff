@@ -1,8 +1,8 @@
 diff --git a/components/bt/host/bluedroid/stack/smp/smp_act.c b/components/bt/host/bluedroid/stack/smp/smp_act.c
-index 2c868bb706b..e86ac4e41f6 100644
+index 78f65b1d8be..38f96cc6486 100644
 --- a/components/bt/host/bluedroid/stack/smp/smp_act.c
 +++ b/components/bt/host/bluedroid/stack/smp/smp_act.c
-@@ -1460,9 +1460,17 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
+@@ -1402,9 +1402,17 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
  #endif  ///BLE_INCLUDED == TRUE
  
          if (p_cb->le_secure_connections_mode_is_used) {
@@ -22,8 +22,8 @@ index 2c868bb706b..e86ac4e41f6 100644
 +            }
  
              /* In LE SC mode LK is derived from LTK only if both sides request it */
- #if (SMP_CTKD_INCLUDED == TRUE)
-@@ -1491,8 +1499,8 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
+             if (!(p_cb->local_i_key & SMP_SEC_KEY_TYPE_LK) ||
+@@ -1428,8 +1436,8 @@ void smp_check_auth_req(tSMP_CB *p_cb, tSMP_INT_DATA *p_data)
                          "(i-initiator r-responder)\n",
                          __func__, p_cb->local_i_key, p_cb->local_r_key);
  
