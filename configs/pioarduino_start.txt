@@ -24,7 +24,7 @@ http://arduino.cc/en/Reference/HomePage
 
 # Extends: https://github.com/pioarduino/platform-espressif32/blob/develop/builder/main.py
 
-from os.path import basename, join
+from os.path import basename, isdir, isfile, join
 
 from SCons.Script import DefaultEnvironment
 
@@ -45,34 +45,33 @@ flatten_cppdefines = env.Flatten(env['CPPDEFINES'])
 # than in default SDK LIBS) so non-Zigbee builds on Spinel-UART targets do not
 # force-load OpenThread Spinel constructors, and scan it with --whole-archive
 # before the prebuilts so strong platform overrides win without pulling the
-# duplicate Spinel UART object from libesp-zigbee-idf.remote.
+# duplicate Spinel UART object from libesp-zigbee-idf.remote. Detect available
+# prebuilt archives from lib/ rather than maintaining a hardcoded SoC list.
 #
-_zigbee_native_mcus = ("esp32c5", "esp32c6", "esp32h2", "esp32h4", "esp32s31")
-_zigbee_remote_mcus = ("esp32", "esp32s2", "esp32s3", "esp32c3")
-if build_mcu in _zigbee_native_mcus or build_mcu in _zigbee_remote_mcus:
-    _zigbee_radio_lib = (
-        "-lesp-zigbee-idf.native.release"
-        if build_mcu in _zigbee_native_mcus
-        else "-lesp-zigbee-idf.remote.release"
-    )
-    if "ZIGBEE_MODE_ZCZR" in flatten_cppdefines:
+_chip_variant = board_config.get("build.chip_variant", build_mcu).lower()
+_sdk_lib_dir = join(FRAMEWORK_SDK_DIR, _chip_variant, "lib")
+if not isdir(_sdk_lib_dir):
+    _sdk_lib_dir = join(env.Dir(".").srcnode().abspath, "lib")
+
+_zigbee_core_lib = None
+if "ZIGBEE_MODE_ZCZR" in flatten_cppdefines:
+    _zigbee_core_lib = "-lesp-zigbee-core.zczr.release"
+elif "ZIGBEE_MODE_ED" in flatten_cppdefines:
+    _zigbee_core_lib = "-lesp-zigbee-core.zed.release"
+
+if _zigbee_core_lib and isfile(join(_sdk_lib_dir, f"lib{_zigbee_core_lib[2:]}.a")):
+    _zigbee_radio_lib = None
+    if isfile(join(_sdk_lib_dir, "libesp-zigbee-idf.native.release.a")):
+        _zigbee_radio_lib = "-lesp-zigbee-idf.native.release"
+    elif isfile(join(_sdk_lib_dir, "libesp-zigbee-idf.remote.release.a")):
+        _zigbee_radio_lib = "-lesp-zigbee-idf.remote.release"
+    if _zigbee_radio_lib and isfile(join(_sdk_lib_dir, "libesp-zigbee.release.a")):
         env.Append(
             LIBS=[
                 "-Wl,--whole-archive",
                 "-lespressif__esp-zigbee-lib",
                 "-Wl,--no-whole-archive",
-                "-lesp-zigbee-core.zczr.release",
-                _zigbee_radio_lib,
-                "-lesp-zigbee.release",
-            ]
-        )
-    elif "ZIGBEE_MODE_ED" in flatten_cppdefines:
-        env.Append(
-            LIBS=[
-                "-Wl,--whole-archive",
-                "-lespressif__esp-zigbee-lib",
-                "-Wl,--no-whole-archive",
-                "-lesp-zigbee-core.zed.release",
+                _zigbee_core_lib,
                 _zigbee_radio_lib,
                 "-lesp-zigbee.release",
             ]
