@@ -16,7 +16,14 @@ ADAPTER = "-lespressif__esp-zigbee-lib"
 TRACE = "-lesp_trace"
 
 
-def _export_fixture_sdk(root: Path, link_libraries: str, target: str = "esp32c6") -> Path:
+def _export_fixture_sdk(
+    root: Path,
+    link_libraries: str,
+    target: str = "esp32c6",
+    chip_variant: str | None = None,
+    zigbee_prebuilts: tuple[str, ...] = (),
+) -> Path:
+    variant = chip_variant or target
     build = root / "build"
     (build / "config").mkdir(parents=True)
     (root / "tools").symlink_to(ROOT / "tools", target_is_directory=True)
@@ -37,6 +44,11 @@ def _export_fixture_sdk(root: Path, link_libraries: str, target: str = "esp32c6"
             indent=2,
         )
     )
+    if zigbee_prebuilts:
+        zb_dir = root / "managed_components" / "espressif__esp-zigbee-lib" / "lib" / target
+        zb_dir.mkdir(parents=True, exist_ok=True)
+        for archive in zigbee_prebuilts:
+            (zb_dir / archive).write_bytes(b"fixture archive")
     for name in ("riscv", "main", "esp_trace", "espressif__esp-zigbee-lib", "after"):
         (build / f"lib{name}.a").write_bytes(b"fixture archive")
     (build / "build.ninja").write_text(
@@ -45,14 +57,14 @@ def _export_fixture_sdk(root: Path, link_libraries: str, target: str = "esp32c6"
         "  LINK_PATH = \n"
     )
     subprocess.run(
-        ["bash", "tools/copy-libs.sh", target, target, "qio", "n", "n", "", "", ""],
+        ["bash", "tools/copy-libs.sh", target, variant, "qio", "n", "n", "", "", ""],
         cwd=root,
         env=dict(os.environ, IDF_PATH=str(root / "esp-idf"), HARVEST_ONLY="", MATTER_LIB_SUFFIX=""),
         check=True,
         capture_output=True,
         text=True,
     )
-    return root / "out" / "tools" / "esp32-arduino-libs" / target
+    return root / "out" / "tools" / "esp32-arduino-libs" / variant
 
 
 class LinkArchiveExportTest(unittest.TestCase):
@@ -66,6 +78,14 @@ class LinkArchiveExportTest(unittest.TestCase):
             f"{WHOLE} libesp_trace.a {NO_WHOLE} "
             f"{WHOLE} libespressif__esp-zigbee-lib.a {NO_WHOLE} "
             "libafter.a -lm",
+            target="esp32c6",
+            zigbee_prebuilts=(
+                "libesp-zigbee-core.zczr.release.a",
+                "libesp-zigbee-core.zed.release.a",
+                "libesp-zigbee-idf.native.release.a",
+                "libesp-zigbee-idf.remote.release.a",
+                "libesp-zigbee.release.a",
+            ),
         )
 
     def test_sdk_flags_keep_the_archive_inside_its_scope_and_gate_zigbee_adapter(self):
@@ -88,7 +108,7 @@ class LinkArchiveExportTest(unittest.TestCase):
             "PioPlatform",
         )
         env.AddMethod(
-            lambda _: {"build.mcu": "esp32s3", "build.core": "esp32", "build.variant": "esp32s3", "name": "Fixture"},
+            lambda _: {"build.mcu": "esp32c6", "build.core": "esp32", "build.variant": "esp32c6", "name": "Fixture"},
             "BoardConfig",
         )
         script = self.sdk / "pioarduino-build.py"
@@ -100,54 +120,107 @@ class LinkArchiveExportTest(unittest.TestCase):
         )
 
     @unittest.skipUnless(importlib.util.find_spec("SCons"), "optional SCons linker-argument test")
-    def test_pioarduino_keeps_the_scope_in_the_expanded_link_arguments(self):
+    def test_pioarduino_detects_native_vs_remote_zigbee_archives_without_soc_list(self):
         from SCons.Environment import Environment
 
-        project = tempfile.TemporaryDirectory()
-        self.addCleanup(project.cleanup)
-        sdk_without_global_wa = _export_fixture_sdk(
-            Path(project.name),
+        native_project = tempfile.TemporaryDirectory()
+        self.addCleanup(native_project.cleanup)
+        native_sdk = _export_fixture_sdk(
+            Path(native_project.name),
             f"libriscv.a {WHOLE} libespressif__esp-zigbee-lib.a {NO_WHOLE} libafter.a -lm",
-            target="esp32s3",
+            target="esp32future_native",
+            zigbee_prebuilts=(
+                "libesp-zigbee-core.zczr.release.a",
+                "libesp-zigbee-core.zed.release.a",
+                "libesp-zigbee-idf.native.release.a",
+                "libesp-zigbee-idf.remote.release.a",
+                "libesp-zigbee.release.a",
+            ),
         )
-        for mcu, mode_define, core_lib, radio_lib in (
-            ("esp32c6", "ZIGBEE_MODE_ZCZR", "-lesp-zigbee-core.zczr.release", "-lesp-zigbee-idf.native.release"),
-            ("esp32h4", "ZIGBEE_MODE_ED", "-lesp-zigbee-core.zed.release", "-lesp-zigbee-idf.native.release"),
-            ("esp32s3", "ZIGBEE_MODE_ZCZR", "-lesp-zigbee-core.zczr.release", "-lesp-zigbee-idf.remote.release"),
-            ("esp32s3", "ZIGBEE_MODE_ED", "-lesp-zigbee-core.zed.release", "-lesp-zigbee-idf.remote.release"),
+
+        remote_project = tempfile.TemporaryDirectory()
+        self.addCleanup(remote_project.cleanup)
+        remote_sdk = _export_fixture_sdk(
+            Path(remote_project.name),
+            f"libriscv.a {WHOLE} libespressif__esp-zigbee-lib.a {NO_WHOLE} libafter.a -lm",
+            target="esp32future_remote",
+            chip_variant="esp32future_remote_es",
+            zigbee_prebuilts=(
+                "libesp-zigbee-core.zczr.release.a",
+                "libesp-zigbee-idf.remote.release.a",
+                "libesp-zigbee.release.a",
+            ),
+        )
+
+        no_zb_project = tempfile.TemporaryDirectory()
+        self.addCleanup(no_zb_project.cleanup)
+        no_zb_sdk = _export_fixture_sdk(
+            Path(no_zb_project.name),
+            "libriscv.a libafter.a -lm",
+            target="esp32future_nozigbee",
+        )
+
+        for sdk, board_cfg, mode_define, expected_zigbee in (
+            (
+                native_sdk,
+                {"build.mcu": "esp32future_native", "build.core": "esp32", "build.variant": "esp32future_native", "name": "Fixture"},
+                "ZIGBEE_MODE_ZCZR",
+                [WHOLE, ADAPTER, NO_WHOLE, "-lesp-zigbee-core.zczr.release", "-lesp-zigbee-idf.native.release", "-lesp-zigbee.release"],
+            ),
+            (
+                native_sdk,
+                {"build.mcu": "esp32future_native", "build.core": "esp32", "build.variant": "esp32future_native", "name": "Fixture"},
+                "ZIGBEE_MODE_ED",
+                [WHOLE, ADAPTER, NO_WHOLE, "-lesp-zigbee-core.zed.release", "-lesp-zigbee-idf.native.release", "-lesp-zigbee.release"],
+            ),
+            (
+                remote_sdk,
+                {
+                    "build.mcu": "esp32future_remote",
+                    "build.chip_variant": "esp32future_remote_es",
+                    "build.core": "esp32",
+                    "build.variant": "esp32future_remote",
+                    "name": "Fixture",
+                },
+                "ZIGBEE_MODE_ZCZR",
+                [WHOLE, ADAPTER, NO_WHOLE, "-lesp-zigbee-core.zczr.release", "-lesp-zigbee-idf.remote.release", "-lesp-zigbee.release"],
+            ),
+            (
+                remote_sdk,
+                {
+                    "build.mcu": "esp32future_remote",
+                    "build.chip_variant": "esp32future_remote_es",
+                    "build.core": "esp32",
+                    "build.variant": "esp32future_remote",
+                    "name": "Fixture",
+                },
+                "ZIGBEE_MODE_ED",
+                [],
+            ),
+            (
+                no_zb_sdk,
+                {"build.mcu": "esp32future_nozigbee", "build.core": "esp32", "build.variant": "esp32future_nozigbee", "name": "Fixture"},
+                "ZIGBEE_MODE_ZCZR",
+                [],
+            ),
         ):
-            with self.subTest(mcu=mcu, mode=mode_define):
+            with self.subTest(mcu=board_cfg["build.mcu"], mode=mode_define):
                 env = Environment(LIBS=["user"], CPPDEFINES=[mode_define])
                 env.AddMethod(
-                    lambda _: SimpleNamespace(get_package_dir=lambda _: str(sdk_without_global_wa.parent)),
+                    lambda _, s=sdk: SimpleNamespace(get_package_dir=lambda _: str(s.parent)),
                     "PioPlatform",
                 )
-                env.AddMethod(
-                    lambda _, m=mcu: {"build.mcu": m, "build.core": "esp32", "build.variant": m, "name": "Fixture"},
-                    "BoardConfig",
-                )
-                script = sdk_without_global_wa / "pioarduino-build.py"
+                env.AddMethod(lambda _, cfg=board_cfg: cfg, "BoardConfig")
+                script = sdk / "pioarduino-build.py"
                 with patch("SCons.Script.DefaultEnvironment", return_value=env):
                     exec(compile(script.read_text(), str(script), "exec"), {})
-                env["_LIBFLAGS"].insert(0, "-Wl,--start-group")
-                env["_LIBFLAGS"].append("-Wl,--end-group")
-                self.assertEqual(
-                    [str(flag) for flag in env.subst_list("$_LIBFLAGS")[0]],
-                    [
-                        "-Wl,--start-group",
-                        "-luser",
-                        WHOLE,
-                        ADAPTER,
-                        NO_WHOLE,
-                        core_lib,
-                        radio_lib,
-                        "-lesp-zigbee.release",
-                        "-lriscv",
-                        "-lafter",
-                        "-lm",
-                        "-Wl,--end-group",
-                    ],
-                )
+                if callable(env["_LIBFLAGS"]):
+                    env["_LIBFLAGS"].insert(0, "-Wl,--start-group")
+                    env["_LIBFLAGS"].append("-Wl,--end-group")
+                    expected = ["-Wl,--start-group", "-luser", *expected_zigbee, "-lriscv", "-lafter", "-lm", "-Wl,--end-group"]
+                else:
+                    expected = ["-luser", *expected_zigbee, "-lriscv", "-lafter", "-lm"]
+                self.assertEqual([str(flag) for flag in env.subst_list("$_LIBFLAGS")[0]], expected)
 
 
 if __name__ == "__main__":
