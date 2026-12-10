@@ -57,15 +57,3 @@ if "_SDK_DEFAULT_LIBFLAGS" not in env and any(lib in _archive_options for lib in
         _SDK_DEFAULT_LIBFLAGS=env["_LIBFLAGS"],
         _LIBFLAGS=_sdk_libflags,
     )
-
-
-        for lib in env.Flatten(env.get("LIBS", [])):
-            if lib in _archive_options:
-                append_libraries()
-                flags.append(lib)
-            else:
-                libraries.append(lib)
-        append_libraries()
-        return flags
-
-    env.Replace(_SDK_DEFAULT_LIBFLAGS=env["_LIBFLAGS"], _LIBFLAGS=_sdk_libflags)
