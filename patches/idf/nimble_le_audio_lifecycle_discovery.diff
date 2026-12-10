@@ -1087,17 +1087,4 @@ index d41a74c9cc4..ea21e6f6356 100644
  /* For the app-facing api/ wrappers, which run on the application's own tasks:
   * acquire, or bail out with the caller's failure value so a task holding a lock
   * of its own never waits here indefinitely - that is the AB-BA edge that
-diff --git a/components/bt/esp_ble_iso/host/common/iso.c b/components/bt/esp_ble_iso/host/common/iso.c
-index 526210bde07..9669ca8c87e 100644
---- a/components/bt/esp_ble_iso/host/common/iso.c
-+++ b/components/bt/esp_ble_iso/host/common/iso.c
-@@ -957,6 +957,9 @@ int bt_le_iso_init(void)
-     err = bt_le_nimble_iso_init();
- #endif
-     if (err) {
-+        bt_le_host_lock();
-+        bt_le_iso_cb_unregister(&iso_cb);
-+        bt_le_host_unlock();
-         return err;
-     }
  
