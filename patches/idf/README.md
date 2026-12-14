@@ -35,6 +35,17 @@ git diff > ../../../patches/idf/<name>.diff
 The patches are generated against the pinned commit, so they apply cleanly there.
 On a drifted tree they fall back to a three-way merge.
 
+## NimBLE submodule patches (`../nimble/`)
+
+Patches touching `components/bt/host/nimble/nimble` live in `patches/nimble/*.diff`
+(because git refuses cross-submodule `git apply` from `$IDF_PATH`) and are applied
+by `build.sh` with the same `--reverse --check` + `--3way` guard:
+
+| File | Why it is here |
+| --- | --- |
+| `nimble_inject_io_reject_enc_cb.diff` | NimBLE (`ble_sm.c`): set `res.app_status` and `res.enc_cb = 1` when `ble_sm_inject_io()` rejects `BLE_SM_IOACT_NUMCMP` or `BLE_SM_IOACT_OOB_SC` (backport from `release/v6.2` `c4f113bd0`). Without it, `ble_sm_process_result()` neither frees `proc` nor emits `BLE_GAP_EVENT_ENC_CHANGE` on rejection. Auto-skipped on `release/v6.2`+. |
+| `nimble_defer_conn_events_smp.diff` | NimBLE (`ble_gap.c`, `ble_sm.c`): under `MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)`, still emit `BLE_GAP_EVENT_ENC_CHANGE(BLE_HS_ENOTCONN)` on mid-pairing link loss once `BLE_GAP_EVENT_CONNECT` has been delivered (`ble_gap_connect_delivered`), flush queued deferred GAP events in order before deleting a delivered connection on disconnect, convert Master pre-`CONNECT` link drops into `BLE_GAP_EVENT_CONNECT(status = reason)` (matching Slave `post_connect_fail`), and abort the active SM procedure with `ENC_CHANGE` when a `BLE_GAP_EVENT_PASSKEY_ACTION` callback returns a non-zero error (such as Legacy OOB `BLE_SM_ERR_OOB`). |
+
 ## Error-propagation contract (for upstream review)
 
 `esp_err_t` is `int`, and these wrappers propagate the underlying negative

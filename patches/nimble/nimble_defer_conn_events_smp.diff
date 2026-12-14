@@ -1,0 +1,180 @@
+diff --git a/nimble/host/src/ble_gap.c b/nimble/host/src/ble_gap.c
+index 680ec9b5f..2bdd661ce 100644
+--- a/nimble/host/src/ble_gap.c
++++ b/nimble/host/src/ble_gap.c
+@@ -1237,6 +1237,44 @@ ble_gap_enc_side_effects(uint16_t conn_handle, int status,
+ }
+ #endif /* MYNEWT_VAL(BLE_DEFER_CONN_EVENTS) */
+ 
++#if NIMBLE_BLE_SM
++static void
++ble_gap_passkey_fail_from_cb(uint16_t conn_handle, int cb_rc)
++{
++    struct ble_sm_result res;
++    bool active;
++    uint8_t sm_err;
++
++    if (cb_rc == 0) {
++        return;
++    }
++
++    ble_hs_lock();
++    active = ble_sm_proc_find(conn_handle, BLE_SM_PROC_STATE_NONE, -1,
++                              NULL) != NULL;
++    ble_hs_unlock();
++    if (!active) {
++        return;
++    }
++
++    if (cb_rc >= BLE_HS_ERR_SM_US_BASE &&
++        cb_rc < BLE_HS_ERR_SM_PEER_BASE) {
++        sm_err = cb_rc - BLE_HS_ERR_SM_US_BASE;
++        if (sm_err == 0) {
++            sm_err = BLE_SM_ERR_UNSPECIFIED;
++        }
++    } else {
++        sm_err = BLE_SM_ERR_UNSPECIFIED;
++    }
++
++    memset(&res, 0, sizeof res);
++    res.sm_err = sm_err;
++    res.app_status = cb_rc;
++    res.enc_cb = 1;
++    ble_sm_process_result(conn_handle, &res, true);
++}
++#endif
++
+ static int
+ ble_gap_call_conn_event_cb(struct ble_gap_event *event, uint16_t conn_handle)
+ {
+@@ -1251,6 +1289,11 @@ ble_gap_call_conn_event_cb(struct ble_gap_event *event, uint16_t conn_handle)
+ 
+     rc = ble_gap_call_event_cb(event, cb, cb_arg);
+     if (rc != 0) {
++#if NIMBLE_BLE_SM
++        if (event->type == BLE_GAP_EVENT_PASSKEY_ACTION) {
++            ble_gap_passkey_fail_from_cb(conn_handle, rc);
++        }
++#endif
+         return rc;
+     }
+ 
+@@ -1651,6 +1694,43 @@ ble_gap_conn_deferred_cleanup(struct ble_hs_conn *conn)
+     conn->bhc_deferred_inited = 0;
+ }
+ 
++static void
++ble_gap_conn_deferred_flush_on_disconnect(uint16_t conn_handle)
++{
++    struct ble_hs_conn *conn;
++    struct ble_gap_deferred_event *dev;
++
++    while (1) {
++        ble_hs_lock();
++        conn = ble_hs_conn_find(conn_handle);
++        if (conn == NULL || !conn->bhc_deferred_inited ||
++            !conn->bhc_connect_delivered) {
++            ble_hs_unlock();
++            return;
++        }
++
++        ble_npl_eventq_remove(ble_hs_evq_get(), &conn->bhc_deferred_drain_ev);
++        conn->bhc_deferred_draining = 0;
++
++        dev = STAILQ_FIRST(&conn->bhc_deferred_events);
++        if (dev != NULL) {
++            STAILQ_REMOVE_HEAD(&conn->bhc_deferred_events, next);
++            conn->bhc_deferred_event_cnt--;
++        }
++        ble_hs_unlock();
++
++        if (dev == NULL) {
++            return;
++        }
++
++        if (dev->event.type != BLE_GAP_EVENT_PASSKEY_ACTION &&
++            dev->event.type != BLE_GAP_EVENT_CONN_UPDATE_REQ) {
++            ble_gap_deliver_deferred_gap(dev, conn_handle);
++        }
++        nimble_platform_mem_free(dev);
++    }
++}
++
+ #endif /* MYNEWT_VAL(BLE_DEFER_CONN_EVENTS) */
+ #endif /* NIMBLE_BLE_CONNECT */
+ 
+@@ -2390,6 +2470,9 @@ ble_gap_conn_broken(uint16_t conn_handle, int reason)
+     struct ble_gap_event event;
+     struct ble_hs_conn *conn;
+     bool post_connect_fail;
++#if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
++    bool master_pre_connect_fail = false;
++#endif
+     bool send = 1;
+     int rc;
+ #if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS) && MYNEWT_VAL(BLE_HS_PVCY) && !MYNEWT_VAL(BLE_HOST_BASED_PRIVACY)
+@@ -2408,6 +2491,10 @@ ble_gap_conn_broken(uint16_t conn_handle, int reason)
+         return;
+     }
+ 
++#if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
++    ble_gap_conn_deferred_flush_on_disconnect(conn_handle);
++#endif
++
+     /* If there was a connection update in progress, indicate to the
+      * application that it did not complete.
+      */
+@@ -2450,6 +2537,12 @@ ble_gap_conn_broken(uint16_t conn_handle, int reason)
+             send = 0;
+         }
+     }
++#if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
++    else if (conn != NULL && !conn->bhc_connect_delivered) {
++        send = 0;
++        master_pre_connect_fail = true;
++    }
++#endif
+ 
+     ble_hs_unlock();
+ 
+@@ -2463,6 +2556,11 @@ ble_gap_conn_broken(uint16_t conn_handle, int reason)
+     if (post_connect_fail) {
+         ble_gap_event_connect_call(htole16(conn_handle), BLE_HS_EAGAIN);
+     }
++#if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
++    else if (master_pre_connect_fail) {
++        ble_gap_event_connect_call(htole16(conn_handle), reason);
++    }
++#endif
+ 
+     ble_hs_lock();
+     conn = ble_hs_conn_find(conn_handle);
+@@ -11674,6 +11772,11 @@ ble_gap_enc_event(uint16_t conn_handle, int status,
+     event.enc_change.status = status;
+ 
+ #if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
++    if (status == BLE_HS_ENOTCONN &&
++        !ble_gap_connect_delivered(conn_handle)) {
++        return;
++    }
++
+     {
+         struct ble_gap_defer_meta meta;
+ 
+diff --git a/nimble/host/src/ble_sm.c b/nimble/host/src/ble_sm.c
+index fafe2b963..babcd0343 100644
+--- a/nimble/host/src/ble_sm.c
++++ b/nimble/host/src/ble_sm.c
+@@ -1290,12 +1290,7 @@ ble_sm_process_result(uint16_t conn_handle, struct ble_sm_result *res,
+             ble_sm_persist_keys(proc);
+         }
+ 
+-#if MYNEWT_VAL(BLE_DEFER_CONN_EVENTS)
+-        if (res->enc_cb &&
+-            res->app_status != BLE_HS_ENOTCONN) {
+-#else
+         if (res->enc_cb) {
+-#endif
+             BLE_HS_DBG_ASSERT(proc == NULL || rm);
+             ble_gap_enc_event(conn_handle, res->app_status, res->restore, res->bonded);
+         }

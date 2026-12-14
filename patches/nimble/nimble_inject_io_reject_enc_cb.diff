@@ -1,0 +1,18 @@
+diff --git a/nimble/host/src/ble_sm.c b/nimble/host/src/ble_sm.c
+index fafe2b963..7b2025564 100644
+--- a/nimble/host/src/ble_sm.c
++++ b/nimble/host/src/ble_sm.c
+@@ -3597,4 +3597,6 @@ ble_sm_inject_io(uint16_t conn_handle, struct ble_sm_io *pkey)
+             if (!pkey->numcmp_accept) {
+                 res.sm_err = BLE_SM_ERR_NUMCMP;
++                res.app_status = BLE_HS_SM_US_ERR(BLE_SM_ERR_NUMCMP);
++                res.enc_cb = 1;
+             } else {
+                 proc->flags |= BLE_SM_PROC_F_IO_INJECTED;
+@@ -3613,4 +3615,6 @@ ble_sm_inject_io(uint16_t conn_handle, struct ble_sm_io *pkey)
+                                           (pkey->oob_sc_data.remote != NULL))) {
+                 res.sm_err = BLE_SM_ERR_OOB;
++                res.app_status = BLE_HS_SM_US_ERR(BLE_SM_ERR_OOB);
++                res.enc_cb = 1;
+             } else {
+                 proc->flags |= BLE_SM_PROC_F_IO_INJECTED;

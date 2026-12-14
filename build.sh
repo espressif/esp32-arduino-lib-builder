@@ -396,6 +396,22 @@ for patch in "$AR_PATCHES"/idf/*.diff; do
     fi
 done
 
+NIMBLE_SUBMODULE_PATH="$IDF_PATH/components/bt/host/nimble/nimble"
+if [ -d "$NIMBLE_SUBMODULE_PATH" ]; then
+    for patch in "$AR_PATCHES"/nimble/*.diff; do
+        [ -e "$patch" ] || continue
+        if git -C "$NIMBLE_SUBMODULE_PATH" apply --reverse --check -q "$patch" 2>/dev/null; then
+            echo "Skipping $(basename "$patch"), already applied in $NIMBLE_SUBMODULE_PATH..."
+            continue
+        fi
+        echo "Applying $(basename "$patch") to $NIMBLE_SUBMODULE_PATH..."
+        if ! git -C "$NIMBLE_SUBMODULE_PATH" apply --3way "$patch"; then
+            echo "ERROR: NimBLE patch $(basename "$patch") does not apply cleanly (check for conflict markers in $NIMBLE_SUBMODULE_PATH); resolve them before building."
+            exit 1
+        fi
+    done
+fi
+
 # Normalise paths for ccache so entries survive build-directory wipes and
 # differently-named checkouts. Target/config differences still produce
 # different preprocessed input, so ccache never shares incompatible objects.
