@@ -87,7 +87,7 @@ CONFIG_ESP_VIDEO_ENABLE_ISP_PIPELINE_CONTROLLER=y
 
 # LP core RISC-V. CONFIG_ULP_COPROC_TYPE_LP_CORE is the IDF 6.1 choice.
 # 32 KB LP RAM. The LP ROM and the rev 3.0 deep-sleep workaround are already reserved.
-# 27776 bytes for the LP program. 3 KB stays for the wake stub and RTC_DATA_ATTR.
+# 23680 bytes for the LP program. 7 KB stays for the wake stub, RTC_DATA_ATTR, and RTC_NOINIT_ATTR (e.g. ESP Insights).
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_LP_CORE=y
-CONFIG_ULP_COPROC_RESERVE_MEM=27776
+CONFIG_ULP_COPROC_RESERVE_MEM=23680

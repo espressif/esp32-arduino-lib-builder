@@ -10,6 +10,8 @@ CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=n
 
 # ULP FSM and ULP RISC-V in one library. IDF allows both types.
 # They share the RTC slow reserve and run one after the other, not together.
+# Place RTC data/noinit (e.g. ESP Insights) in RTC FAST RAM so ULP keeps the full 4 KB reserve in RTC SLOW RAM.
+CONFIG_ESP32S2_RTCDATA_IN_FAST_MEM=y
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_FSM=y
 CONFIG_ULP_COPROC_TYPE_RISCV=y
