@@ -1145,6 +1145,21 @@ index 152e7d5c5c1..87c276114aa 100644
  {
      switch (location) {
      case BT_AUDIO_LOCATION_MONO_AUDIO:
+diff --git a/components/bt/esp_ble_iso/host/common/include/common/task.h b/components/bt/esp_ble_iso/host/common/include/common/task.h
+--- a/components/bt/esp_ble_iso/host/common/include/common/task.h
++++ b/components/bt/esp_ble_iso/host/common/include/common/task.h
+@@ -34,7 +34,9 @@ extern "C" {
+ #endif /* CONFIG_BT_NIMBLE_PINNED_TO_CORE */
+ #endif /* CONFIG_BT_BLUEDROID_ENABLED */
+ 
+-#define ISO_TASK_STACK_SIZE         4096
++/* 4096 overflows by 16 bytes on esp32h4 (RISC-V + STACK_CHECK_MODE_NORM)
++ * during BAP/ISO dispatch; 4608 gives 512 B headroom without starving 253 KB parts. */
++#define ISO_TASK_STACK_SIZE         4608
+ #define ISO_TASK_NAME               "iso_task"
+ /* Ref:
+  * - Bluedroid hci_layer task: configMAX_PRIORITIES - 3
+
 diff --git a/components/bt/esp_ble_iso/include/zephyr/kernel.h b/components/bt/esp_ble_iso/include/zephyr/kernel.h
 index 7aa9408fc68..a398dcbc7f6 100644
 --- a/components/bt/esp_ble_iso/include/zephyr/kernel.h
