@@ -1,3 +1,15 @@
+diff --git a/components/bt/esp_ble_audio/Kconfig.in b/components/bt/esp_ble_audio/Kconfig.in
+index 6b721b4b689..c1b66c9deb9 100644
+--- a/components/bt/esp_ble_audio/Kconfig.in
++++ b/components/bt/esp_ble_audio/Kconfig.in
+@@ -9,6 +9,7 @@ config BT_AUDIO
+     # esp_ble_audio needs esp_ble_iso's headers (<zephyr/*>) and symbols
+     # (bt_gatt_*/bt_conn_*/k_*), and both are gated on BT_ISO.
+     select BT_ISO
++    select BT_NIMBLE_DYNAMIC_SERVICE if BT_NIMBLE_ENABLED
+     help
+         This option enables Bluetooth Audio support. The specific
+         features that are available may depend on other features
 diff --git a/components/bt/esp_ble_audio/api/esp_ble_audio_common_api.c b/components/bt/esp_ble_audio/api/esp_ble_audio_common_api.c
 index 324fff1981c..807d5615507 100644
 --- a/components/bt/esp_ble_audio/api/esp_ble_audio_common_api.c
@@ -236,38 +248,63 @@ index e1690641325..dabf192651c 100644
  int bt_le_nimble_tbs_init(void);
  
  int bt_le_nimble_tbs_deinit(uint8_t bearer_index);
+diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/include/nimble/server.h b/components/bt/esp_ble_audio/host/adapter/nimble/include/nimble/server.h
+index a6e5f3abc48..0379fa43ca2 100644
+--- a/components/bt/esp_ble_audio/host/adapter/nimble/include/nimble/server.h
++++ b/components/bt/esp_ble_audio/host/adapter/nimble/include/nimble/server.h
+@@ -19,6 +19,10 @@ extern "C" {
+ int bt_le_nimble_gatts_access_cb_safe(uint16_t conn_handle, uint16_t attr_handle,
+                                       struct ble_gatt_access_ctxt *ctx, void *arg);
+ 
++int bt_le_nimble_gatts_add_svcs(const struct ble_gatt_svc_def *svcs);
++
++void bt_le_nimble_gatts_del_svc_all(const ble_uuid_t *uuid);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/init.c b/components/bt/esp_ble_audio/host/adapter/nimble/init.c
-index 7eff7f8d17a..27c70396bb5 100644
+index 7eff7f8d17a..0f115163952 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/init.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/init.c
-@@ -14,6 +14,7 @@
+@@ -12,13 +12,16 @@
+ 
+ #include <zephyr/sys/util.h>
  #include <zephyr/logging/log.h>
++#include <zephyr/bluetooth/uuid.h>
  #include <zephyr/bluetooth/audio/vcp.h>
  
-+#include "host/ble_hs.h"
  #include "host/ble_gatt.h"
++#include "host/ble_uuid.h"
  #include "services/gap/ble_svc_gap.h"
  #include "services/gatt/ble_svc_gatt.h"
-@@ -174,6 +175,31 @@ int bt_le_nimble_audio_init(void)
-         return err;
-     }
  
-+    if (nimble_svcs_registered) {
-+        return 0;
-+    }
-+
-+    /* Reset any started NimBLE GATT table from an earlier session on a live
-+     * host before ble_svc_gap_init() runs (which asserts on BLE_HS_EBUSY). */
-+    err = ble_gatts_reset();
-+    if (err) {
-+        LOG_ERR("[N]GattsResetFail[%d]", err);
-+        return err == BLE_HS_EBUSY ? -EBUSY : -EIO;
-+    }
-+
-+    ble_gatts_free_svcs();
-+
-+    /* Free and zero prior session profile GATT tables only AFTER
-+     * ble_gatts_free_svcs() has dropped NimBLE's references to them. */
+ #include "nimble/init.h"
++#include "nimble/server.h"
+ #include "common/init.h"
+ #include "common/audio_attr.h"
+ 
+@@ -162,18 +165,23 @@ LOG_MODULE_REGISTER(LEA_NINIT, CONFIG_BT_ISO_LOG_LEVEL);
+ _Static_assert(TOTAL_CCCDS_COUNT <= CONFIG_BT_NIMBLE_MAX_CCCDS, "Too small BT_NIMBLE_MAX_CCCDS");
+ 
+ static BT_AUDIO_EXT_RAM_BSS_ATTR bool nimble_svcs_registered;
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++static BT_AUDIO_EXT_RAM_BSS_ATTR bool nimble_audio_cfg_counted;
++#else
+ static BT_AUDIO_EXT_RAM_BSS_ATTR bool nimble_gatts_started;
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+-int bt_le_nimble_audio_init(void)
++static void nimble_audio_profiles_state_reset(void)
+ {
+-    int err = 0;
+-
+-    err = ble_att_set_preferred_mtu(BLE_AUDIO_ATT_MTU_MIN);
+-    if (err) {
+-        LOG_ERR("[N]SetPrefMtuFail[%d]", err);
+-        return err;
+-    }
+-
 +#if CONFIG_BT_ASCS
 +    bt_le_nimble_ascs_state_reset();
 +#endif /* CONFIG_BT_ASCS */
@@ -280,40 +317,177 @@ index 7eff7f8d17a..27c70396bb5 100644
  #if CONFIG_BT_CSIP_SET_MEMBER
      bt_le_nimble_csis_state_reset();
  #endif /* CONFIG_BT_CSIP_SET_MEMBER */
-@@ -186,10 +212,12 @@ int bt_le_nimble_audio_init(void)
+@@ -186,7 +194,81 @@ int bt_le_nimble_audio_init(void)
  #if CONFIG_BT_MCS
      bt_le_nimble_mcs_state_reset();
  #endif /* CONFIG_BT_MCS */
--
--    if (nimble_svcs_registered) {
--        return 0;
--    }
 +#if CONFIG_BT_TBS
 +    bt_le_nimble_tbs_state_reset();
 +#endif /* CONFIG_BT_TBS */
 +#if CONFIG_BT_HAS
 +    bt_le_nimble_has_state_reset();
 +#endif /* CONFIG_BT_HAS */
++}
  
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++/* Reserve service-count headroom once per NimBLE host instance so service
++ * lookups in NimBLE's dynamic GATT list never hit a low static ceiling when
++ * LE Audio services are added after ble_gatts_start(). */
++#define NIMBLE_AUDIO_DYN_SVC_HEADROOM   24
++
++static void nimble_audio_reserve_dyn_svc_headroom(void)
++{
++    static const ble_uuid16_t rsv_uuid = BLE_UUID16_INIT(BT_UUID_PACS_VAL);
++    struct ble_gatt_svc_def rsv_defs[NIMBLE_AUDIO_DYN_SVC_HEADROOM + 1];
++
++    memset(rsv_defs, 0, sizeof(rsv_defs));
++    for (size_t i = 0; i < NIMBLE_AUDIO_DYN_SVC_HEADROOM; i++) {
++        rsv_defs[i].type = BLE_GATT_SVC_TYPE_PRIMARY;
++        rsv_defs[i].uuid = &rsv_uuid.u;
++    }
++    (void)ble_gatts_count_cfg(rsv_defs);
++    nimble_audio_cfg_counted = true;
++}
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
++
++int bt_le_nimble_audio_init(void)
++{
++    int err = 0;
++    bool gap_present = (ble_gatts_find_svc(BLE_UUID16_DECLARE(BLE_SVC_GAP_UUID16), NULL) == 0);
++
++    err = ble_att_set_preferred_mtu(BLE_AUDIO_ATT_MTU_MIN);
++    if (err) {
++        LOG_ERR("[N]SetPrefMtuFail[%d]", err);
++        return err;
++    }
++
++    if (!gap_present) {
++        /* Fresh NimBLE host or host restarted via nimble_port_deinit()/init():
++         * release any stale profile allocations and ensure GAP/GATT exist. */
++        if (nimble_svcs_registered) {
++            nimble_audio_profiles_state_reset();
++            nimble_svcs_registered = false;
++        }
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++        nimble_audio_cfg_counted = false;
++#else
++        nimble_gatts_started = false;
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
++    }
++
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    if (!nimble_audio_cfg_counted) {
++        nimble_audio_reserve_dyn_svc_headroom();
++    }
++
++    if (!gap_present) {
++        ble_svc_gap_init();
++        if (ble_gatts_find_svc(BLE_UUID16_DECLARE(BT_UUID_GATT_VAL), NULL) != 0) {
++            ble_svc_gatt_init();
++        }
++        err = ble_gatts_start();
++        if (err) {
++            LOG_ERR("[N]GattsStartFail[%d]", err);
++            return err;
++        }
++    }
++
++    if (nimble_svcs_registered) {
++        return 0;
++    }
++#else /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     if (nimble_svcs_registered) {
+         return 0;
+     }
+@@ -194,6 +276,7 @@ int bt_le_nimble_audio_init(void)
      ble_svc_gap_init();
  
-@@ -470,8 +498,12 @@ void bt_le_nimble_audio_deinit(void)
+     ble_svc_gatt_init();
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+ #if CONFIG_BT_PACS
+     err = bt_le_nimble_pacs_init();
+@@ -470,8 +553,60 @@ void bt_le_nimble_audio_deinit(void)
  {
      LOG_DBG("[N]AudioDeinit");
  
 -    /* Nothing to release: the services added here are boot-scoped and the defs
 -     * NimBLE holds reference no lib memory, so resources_deinit() is safe. */
-+    /* These BSS flags survive nimble_port_deinit()/init(). After the host is
-+     * torn down or GATT is reset on the next audio_init, services and
-+     * ble_gatts_start must run again. Keep profile svc_defs intact here while
-+     * an active ACL may still reference them until ble_gatts_reset(). */
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    /* Remove only LE Audio GATT services (primary before included secondary)
++     * so coexisting non-audio application GATT services remain untouched. */
++#if CONFIG_BT_CAP_ACCEPTOR
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_CAS_VAL));
++#endif /* CONFIG_BT_CAP_ACCEPTOR */
++#if CONFIG_BT_VCP_VOL_REND
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_VCS_VAL));
++#endif /* CONFIG_BT_VCP_VOL_REND */
++#if CONFIG_BT_MICP_MIC_DEV
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_MICS_VAL));
++#endif /* CONFIG_BT_MICP_MIC_DEV */
++#if CONFIG_BT_MCS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_GMCS_VAL));
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_MCS_VAL));
++#endif /* CONFIG_BT_MCS */
++#if CONFIG_BT_ASCS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_ASCS_VAL));
++#endif /* CONFIG_BT_ASCS */
++#if CONFIG_BT_PACS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_PACS_VAL));
++#endif /* CONFIG_BT_PACS */
++#if CONFIG_BT_BAP_SCAN_DELEGATOR
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_BASS_VAL));
++#endif /* CONFIG_BT_BAP_SCAN_DELEGATOR */
++#if CONFIG_BT_HAS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_HAS_VAL));
++#endif /* CONFIG_BT_HAS */
++#if CONFIG_BT_TMAP
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_TMAS_VAL));
++#endif /* CONFIG_BT_TMAP */
++#if CONFIG_BT_GMAP
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_GMAS_VAL));
++#endif /* CONFIG_BT_GMAP */
++#if CONFIG_BT_TBS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_GTBS_VAL));
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_TBS_VAL));
++#endif /* CONFIG_BT_TBS */
++#if CONFIG_BT_CSIP_SET_MEMBER
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_CSIS_VAL));
++#endif /* CONFIG_BT_CSIP_SET_MEMBER */
++#if CONFIG_BT_VOCS_MAX_INSTANCE_COUNT > 0
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_VOCS_VAL));
++#endif /* CONFIG_BT_VOCS_MAX_INSTANCE_COUNT > 0 */
++#if CONFIG_BT_AICS_MAX_INSTANCE_COUNT > 0
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_AICS_VAL));
++#endif /* CONFIG_BT_AICS_MAX_INSTANCE_COUNT > 0 */
++#if CONFIG_BT_OTS
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_OTS_VAL));
++#endif /* CONFIG_BT_OTS */
++
++    nimble_audio_profiles_state_reset();
 +    nimble_svcs_registered = false;
-+    nimble_gatts_started = false;
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
  }
  
  int bt_le_nimble_audio_start(void *info)
+@@ -531,6 +666,7 @@ int bt_le_nimble_audio_start(void *info)
+     }
+ #endif /* CONFIG_BT_GMAP */
+ 
++#if !CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
+     /* Once per boot: ble_gatts_start() resets the whole ATT database and only
+      * re-registers defs added since the last start, so calling it again drops
+      * other owners' services. attr_handle_set() still runs every cycle. */
+@@ -543,6 +679,7 @@ int bt_le_nimble_audio_start(void *info)
+ 
+         nimble_gatts_started = true;
+     }
++#endif /* !CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     err = nimble_gatt_attr_handle_set();
+     if (err) {
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
-index 6a5c51fdba2..0f46d678045 100644
+index 6a5c51fdba2..99866f7208b 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/ascs.c
 @@ -9,6 +9,7 @@
@@ -344,8 +518,66 @@ index 6a5c51fdba2..0f46d678045 100644
  int bt_le_nimble_ascs_init(void)
  {
      bool ascs_added = false;
+@@ -224,39 +238,48 @@ int bt_le_nimble_ascs_init(void)
+     ascs_svc_add_ase_src_chr((void *)(gatt_svc_ascs[0].characteristics + 1 + CONFIG_BT_ASCS_MAX_ASE_SNK_COUNT));
+ #endif /* CONFIG_BT_ASCS_MAX_ASE_SRC_COUNT > 0 */
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_ascs);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_ascs);
+     if (rc) {
+-        LOG_ERR("[N]AscsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]AscsAddSvcsFail[%d]", rc);
+         goto free;
+     }
++    ascs_added = true;
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_ascs);
++    rc = ascs_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]AscsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+-    ascs_added = true;
+ 
+-    rc = ascs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_ascs_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
+ free:
+-    /* Once ble_gatts_add_svcs() succeeds NimBLE keeps the svc_def pointer and
+-     * offers no per-service unregister, so an added service must be leaked
+-     * rather than freed into a dangling entry of its global list. */
++    if (ascs_added) {
++        bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_ASCS_VAL));
++    }
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    bt_le_nimble_ascs_state_reset();
++#else
+     if (!ascs_added) {
+         free((void *)gatt_svc_ascs[0].characteristics);
+         gatt_svc_ascs[0].characteristics = NULL;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     return rc;
+ }
+ 
+ int bt_le_nimble_ascs_deinit(void)
+ {
+     LOG_DBG("[N]AscsDeinit");
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_ASCS_VAL));
++    bt_le_nimble_ascs_state_reset();
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     return 0;
+ }
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
-index 95b2995897a..7be680afc75 100644
+index 95b2995897a..8d6e003007b 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/bass.c
 @@ -9,6 +9,7 @@
@@ -371,11 +603,79 @@ index 95b2995897a..7be680afc75 100644
  int bt_le_nimble_bass_init(void)
  {
      bool bass_added = false;
+@@ -188,39 +197,48 @@ int bt_le_nimble_bass_init(void)
+ 
+     bass_svc_add_recv_state_chr((void *)(gatt_svc_bass->characteristics + 1));
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_bass);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_bass);
+     if (rc) {
+-        LOG_ERR("[N]BassCountCfgFail[%d]", rc);
++        LOG_ERR("[N]BassAddSvcsFail[%d]", rc);
+         goto free;
+     }
++    bass_added = true;
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_bass);
++    rc = bass_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]BassAddSvcsFail[%d]", rc);
+         goto free;
+     }
+-    bass_added = true;
+ 
+-    rc = bass_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_bass_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
+ free:
+-    /* Once ble_gatts_add_svcs() succeeds NimBLE keeps the svc_def pointer and
+-     * offers no per-service unregister, so an added service must be leaked
+-     * rather than freed into a dangling entry of its global list. */
++    if (bass_added) {
++        bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_BASS_VAL));
++    }
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    bt_le_nimble_bass_state_reset();
++#else
+     if (!bass_added) {
+         free((void *)gatt_svc_bass->characteristics);
+         gatt_svc_bass->characteristics = NULL;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     return rc;
+ }
+ 
+ int bt_le_nimble_bass_deinit(void)
+ {
+     LOG_DBG("[N]BassDeinit");
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_BASS_VAL));
++    bt_le_nimble_bass_state_reset();
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     return 0;
+ }
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
-index 0acf7036ff9..8debcfc7be4 100644
+index 0acf7036ff9..7ff7f6fdc67 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/cas.c
-@@ -75,6 +75,16 @@ int bt_le_nimble_cas_attr_handle_set(void)
+@@ -17,6 +17,9 @@
+ 
+ #include "host/ble_gatt.h"
+ 
++#include "nimble/server.h"
++#include "nimble/profiles/cas.h"
++
+ #include "common/host.h"
+ #include "common/audio_attr.h"
+ 
+@@ -75,6 +78,16 @@ int bt_le_nimble_cas_attr_handle_set(void)
      return 0;
  }
  
@@ -392,7 +692,7 @@ index 0acf7036ff9..8debcfc7be4 100644
  int bt_le_nimble_cas_init(void *csis_svc_p)
  {
      int rc;
-@@ -96,6 +106,10 @@ int bt_le_nimble_cas_init(void *csis_svc_p)
+@@ -96,18 +109,16 @@ int bt_le_nimble_cas_init(void *csis_svc_p)
          gatt_svc_cas[0].includes = (const struct ble_gatt_svc_def **)cas_inc_svcs;
  
          inc_csis_svc = csis_svc_p;
@@ -403,8 +703,21 @@ index 0acf7036ff9..8debcfc7be4 100644
      }
  #else /* CONFIG_BT_CAP_ACCEPTOR_SET_MEMBER */
      ARG_UNUSED(csis_svc_p);
+ #endif /* CONFIG_BT_CAP_ACCEPTOR_SET_MEMBER */
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_cas);
+-    if (rc) {
+-        LOG_ERR("[N]CasCountCfgFail[%d]", rc);
+-        return rc;
+-    }
+-
+-    rc = ble_gatts_add_svcs(gatt_svc_cas);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_cas);
+     if (rc) {
+         LOG_ERR("[N]CasAddSvcsFail[%d]", rc);
+         return rc;
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
-index f7cd3af61c5..2c614241c14 100644
+index f7cd3af61c5..b2b911c92cc 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/csis.c
 @@ -9,6 +9,7 @@
@@ -430,20 +743,32 @@ index f7cd3af61c5..2c614241c14 100644
  }
  
  int bt_le_nimble_csis_init(void *svc, uint8_t count)
-@@ -342,6 +350,12 @@ int bt_le_nimble_csis_init(void *svc, uint8_t count)
+@@ -342,17 +350,17 @@ int bt_le_nimble_csis_init(void *svc, uint8_t count)
          return 0;
      }
  
+-    for (size_t i = 0; i < csis_svc_count; i++) {
+-        csis_svc_init(&csis_insts[i], &gatt_svc_csis[i], csis_insts[i].svc_p);
 +    if (csis_svc_count == 0) {
 +        csis_reg_count = 0;
 +        csis_registered = true;
 +        return 0;
-+    }
-+
-     for (size_t i = 0; i < csis_svc_count; i++) {
-         csis_svc_init(&csis_insts[i], &gatt_svc_csis[i], csis_insts[i].svc_p);
      }
-@@ -376,8 +390,9 @@ free:
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_csis);
+-    if (rc) {
+-        LOG_ERR("[N]CsisCountCfgFail[%d]", rc);
+-        goto free;
++    for (size_t i = 0; i < csis_svc_count; i++) {
++        csis_svc_init(&csis_insts[i], &gatt_svc_csis[i], csis_insts[i].svc_p);
+     }
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_csis);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_csis);
+     if (rc) {
+         LOG_ERR("[N]CsisAddSvcsFail[%d]", rc);
+         goto free;
+@@ -376,8 +384,9 @@ free:
      if (!csis_added) {
          for (size_t i = 0; i < csis_svc_count; i++) {
              free((void *)gatt_svc_csis[i].characteristics);
@@ -454,7 +779,7 @@ index f7cd3af61c5..2c614241c14 100644
      }
      csis_svc_count = 0;
      return rc;
-@@ -385,8 +400,15 @@ free:
+@@ -385,8 +394,15 @@ free:
  
  int bt_le_nimble_csis_deinit(void *csis_svc)
  {
@@ -473,7 +798,7 @@ index f7cd3af61c5..2c614241c14 100644
      return 0;
  }
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
-index c960d34b5d4..cb8a3a483dc 100644
+index c960d34b5d4..f41cba0f158 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/has.c
 @@ -213,6 +213,19 @@ static int has_svc_check(void)
@@ -496,8 +821,39 @@ index c960d34b5d4..cb8a3a483dc 100644
  int bt_le_nimble_has_init(void)
  {
      bool has_added = false;
+@@ -245,23 +258,24 @@ int bt_le_nimble_has_init(void)
+     has_svc_add_preset_index_chr((void *)(gatt_svc_has->characteristics + chr_idx++));
+ #endif /* CONFIG_BT_HAS_ACTIVE_PRESET_INDEX */
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_has);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_has);
+     if (rc) {
+-        LOG_ERR("[N]HasCountCfgFail[%d]", rc);
++        LOG_ERR("[N]HasAddSvcsFail[%d]", rc);
+         goto free;
+     }
++    has_added = true;
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_has);
++    rc = has_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]HasAddSvcsFail[%d]", rc);
+         goto free;
+     }
+-    has_added = true;
+ 
+-    rc = has_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_has_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
-index 928fdd84cc4..2ad4e62a0d0 100644
+index 928fdd84cc4..6bea8e0d5b9 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mcs.c
 @@ -633,8 +633,19 @@ static int inc_ots_svc_init(void)
@@ -520,7 +876,22 @@ index 928fdd84cc4..2ad4e62a0d0 100644
  }
  
  int bt_le_nimble_gmcs_init(bool ots_included)
-@@ -688,6 +699,9 @@ int bt_le_nimble_gmcs_init(bool ots_included)
+@@ -668,13 +679,7 @@ int bt_le_nimble_gmcs_init(bool ots_included)
+ 
+         gmcs_inc_svcs[0] = &gatt_svc_inc_ots[0];
+ 
+-        rc = ble_gatts_count_cfg(gatt_svc_inc_ots);
+-        if (rc) {
+-            LOG_ERR("[N]IncOtsCountCfgFail[%d]", rc);
+-            goto free;
+-        }
+-
+-        rc = ble_gatts_add_svcs(gatt_svc_inc_ots);
++        rc = bt_le_nimble_gatts_add_svcs(gatt_svc_inc_ots);
+         if (rc) {
+             LOG_ERR("[N]IncOtsAddSvcsFail[%d]", rc);
+             goto free;
+@@ -688,27 +693,31 @@ int bt_le_nimble_gmcs_init(bool ots_included)
  
          /* Terminate the included service array with NULL */
          gmcs_inc_svcs[1] = NULL;
@@ -530,8 +901,66 @@ index 928fdd84cc4..2ad4e62a0d0 100644
      }
  
      gatt_svc_gmcs[0].includes = (const struct ble_gatt_svc_def **)gmcs_inc_svcs;
+ #endif /* CONFIG_BT_OTS */
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_gmcs);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_gmcs);
+     if (rc) {
+-        LOG_ERR("[N]GmcsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]GmcsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_gmcs);
++    rc = gmcs_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]GmcsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = gmcs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_gmcs_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
+@@ -843,23 +852,24 @@ int bt_le_nimble_mcs_init(void)
+ #endif /* CONFIG_BT_OTS */
+     }
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_mcs);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_mcs);
+     if (rc) {
+-        LOG_ERR("[N]McsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]McsAddSvcsFail[%d]", rc);
+         goto free;
+     }
++    mcs_added = true;
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_mcs);
++    rc = mcs_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]McsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+-    mcs_added = true;
+ 
+-    rc = mcs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_mcs_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
-index 8866267d253..705dbedae19 100644
+index 8866267d253..97e75484be8 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/mics.c
 @@ -348,6 +348,19 @@ static void inc_aics_svc_init(struct inc_aics_inst *inst,
@@ -554,11 +983,84 @@ index 8866267d253..705dbedae19 100644
      inc_aics_svc_count = 0;
  }
  
+@@ -401,13 +414,7 @@ int bt_le_nimble_mics_init(void *micp_inc)
+                 mics_inc_svcs[i] = &gatt_svc_inc_aics[i];
+             }
+ 
+-            rc = ble_gatts_count_cfg(gatt_svc_inc_aics);
+-            if (rc) {
+-                LOG_ERR("[N]IncAicsCountCfgFail[%d]", rc);
+-                goto free;
+-            }
+-
+-            rc = ble_gatts_add_svcs(gatt_svc_inc_aics);
++            rc = bt_le_nimble_gatts_add_svcs(gatt_svc_inc_aics);
+             if (rc) {
+                 LOG_ERR("[N]IncAicsAddSvcsFail[%d]", rc);
+                 goto free;
+@@ -426,22 +433,23 @@ int bt_le_nimble_mics_init(void *micp_inc)
+ 
+     gatt_svc_mics[0].includes = (const struct ble_gatt_svc_def **)mics_inc_svcs;
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_mics);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_mics);
+     if (rc) {
+-        LOG_ERR("[N]MicsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]MicsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_mics);
++    rc = mics_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]MicsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = mics_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_mics_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
-index 9a72c350c97..478f524fb5a 100644
+index 9a72c350c97..27a4fd3c343 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/tbs.c
-@@ -347,14 +347,12 @@ int bt_le_nimble_tbs_attr_handle_set(void)
+@@ -282,22 +282,23 @@ int bt_le_nimble_gtbs_init(void)
+ 
+     LOG_DBG("[N]GtbsInit");
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_gtbs);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_gtbs);
+     if (rc) {
+-        LOG_ERR("[N]GtbsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]GtbsAddSvcsFail[%d]", rc);
+         return rc;
+     }
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_gtbs);
++    rc = gtbs_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]GtbsAddSvcsFail[%d]", rc);
+         return rc;
+     }
+ 
+-    rc = gtbs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_gtbs_attr_handle_set();
+     if (rc) {
+         return rc;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ }
+@@ -347,14 +348,12 @@ int bt_le_nimble_tbs_attr_handle_set(void)
  }
  
  #if CONFIG_BT_TBS_BEARER_COUNT > 0
@@ -575,7 +1077,7 @@ index 9a72c350c97..478f524fb5a 100644
          LOG_ERR("[N]TbsSvcListGetFail");
          return -ENODEV;
      }
-@@ -368,8 +366,8 @@ static int tbs_svc_check(void)
+@@ -368,8 +367,8 @@ static int tbs_svc_check(void)
  
          chr_found = false;
  
@@ -586,7 +1088,7 @@ index 9a72c350c97..478f524fb5a 100644
  
              if (uuid && uuid->uuid.type == BT_LE_NIMBLE_GATT_UUID_TO_Z(check->u.type) &&
                      uuid->val == check->value) {
-@@ -388,6 +386,20 @@ static int tbs_svc_check(void)
+@@ -388,6 +387,20 @@ static int tbs_svc_check(void)
  }
  #endif /* CONFIG_BT_TBS_BEARER_COUNT > 0 */
  
@@ -607,29 +1109,67 @@ index 9a72c350c97..478f524fb5a 100644
  int bt_le_nimble_tbs_init(void)
  {
  #if CONFIG_BT_TBS_BEARER_COUNT > 0
-@@ -426,13 +438,18 @@ int bt_le_nimble_tbs_init(void)
-             LOG_ERR("[N]TbsAddSvcsFail[%d]", rc);
+@@ -415,24 +428,29 @@ int bt_le_nimble_tbs_init(void)
+             return -ENOMEM;
+         }
+ 
+-        rc = ble_gatts_count_cfg(tbs_svc_defs[i]);
++        rc = bt_le_nimble_gatts_add_svcs(tbs_svc_defs[i]);
+         if (rc) {
+-            LOG_ERR("[N]TbsCountCfgFail[%d]", rc);
++            LOG_ERR("[N]TbsAddSvcsFail[%d]", rc);
              goto free;
          }
-+
+ 
+-        rc = ble_gatts_add_svcs(tbs_svc_defs[i]);
 +        rc = tbs_svc_check(&tbs_list[i]);
-+        if (rc) {
+         if (rc) {
+-            LOG_ERR("[N]TbsAddSvcsFail[%d]", rc);
+-            goto free;
 +            return rc;
-+        }
+         }
      }
  
 -    return tbs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_tbs_attr_handle_set();
++    if (rc) {
++        return rc;
++    }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
++
 +    return 0;
  
  free:
-     /* Only reachable before ble_gatts_add_svcs() succeeded; after that NimBLE
+-    /* Only reachable before ble_gatts_add_svcs() succeeded; after that NimBLE
 -     * holds the def and it must be leaked instead. */
-+     * holds the def and it must be leaked until ble_gatts_free_svcs(). */
++    /* Only reachable before bt_le_nimble_gatts_add_svcs() succeeded. */
      free((void *)tbs_svc_defs[i]->characteristics);
      free(tbs_svc_defs[i]);
      tbs_svc_defs[i] = NULL;
+@@ -445,11 +463,20 @@ free:
+ int bt_le_nimble_gtbs_deinit(void)
+ {
+     LOG_DBG("[N]GtbsDeinit");
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_GTBS_VAL));
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+     return 0;
+ }
+ 
+ int bt_le_nimble_tbs_deinit(uint8_t bearer_index)
+ {
+     LOG_DBG("[N]TbsDeinit[%u]", bearer_index);
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE && (CONFIG_BT_TBS_BEARER_COUNT == 1)
++    if (bearer_index == 0) {
++        bt_le_nimble_gatts_del_svc_all(BLE_UUID16_DECLARE(BT_UUID_TBS_VAL));
++        bt_le_nimble_tbs_state_reset();
++    }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE && (CONFIG_BT_TBS_BEARER_COUNT == 1) */
+     return 0;
+ }
 diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
-index 70ffec45a4f..c0d770fe3bc 100644
+index 70ffec45a4f..11115b91f58 100644
 --- a/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
 +++ b/components/bt/esp_ble_audio/host/adapter/nimble/profiles/vcs.c
 @@ -8,6 +8,7 @@
@@ -666,6 +1206,96 @@ index 70ffec45a4f..c0d770fe3bc 100644
      inc_vocs_svc_count = 0;
      inc_aics_svc_count = 0;
  }
+@@ -600,13 +620,7 @@ int bt_le_nimble_vcs_init(void *vcp_inc)
+                 vcs_inc_svcs[i] = &gatt_svc_inc_vocs[i];
+             }
+ 
+-            rc = ble_gatts_count_cfg(gatt_svc_inc_vocs);
+-            if (rc) {
+-                LOG_ERR("[N]IncVocsCountCfgFail[%d]", rc);
+-                goto free;
+-            }
+-
+-            rc = ble_gatts_add_svcs(gatt_svc_inc_vocs);
++            rc = bt_le_nimble_gatts_add_svcs(gatt_svc_inc_vocs);
+             if (rc) {
+                 LOG_ERR("[N]IncVocsAddSvcsFail[%d]", rc);
+                 goto free;
+@@ -638,13 +652,7 @@ int bt_le_nimble_vcs_init(void *vcp_inc)
+                 vcs_inc_svcs[inc_vocs_svc_count + i] = &gatt_svc_inc_aics[i];
+             }
+ 
+-            rc = ble_gatts_count_cfg(gatt_svc_inc_aics);
+-            if (rc) {
+-                LOG_ERR("[N]IncAicsCountCfgFail[%d]", rc);
+-                goto free;
+-            }
+-
+-            rc = ble_gatts_add_svcs(gatt_svc_inc_aics);
++            rc = bt_le_nimble_gatts_add_svcs(gatt_svc_inc_aics);
+             if (rc) {
+                 LOG_ERR("[N]IncAicsAddSvcsFail[%d]", rc);
+                 goto free;
+@@ -663,22 +671,23 @@ int bt_le_nimble_vcs_init(void *vcp_inc)
+ 
+     gatt_svc_vcs[0].includes = (const struct ble_gatt_svc_def **)vcs_inc_svcs;
+ 
+-    rc = ble_gatts_count_cfg(gatt_svc_vcs);
++    rc = bt_le_nimble_gatts_add_svcs(gatt_svc_vcs);
+     if (rc) {
+-        LOG_ERR("[N]VcsCountCfgFail[%d]", rc);
++        LOG_ERR("[N]VcsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = ble_gatts_add_svcs(gatt_svc_vcs);
++    rc = vcs_svc_check();
+     if (rc) {
+-        LOG_ERR("[N]VcsAddSvcsFail[%d]", rc);
+         goto free;
+     }
+ 
+-    rc = vcs_svc_check();
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    rc = bt_le_nimble_vcs_attr_handle_set();
+     if (rc) {
+         goto free;
+     }
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
+ 
+     return 0;
+ 
+diff --git a/components/bt/esp_ble_audio/host/adapter/nimble/server.c b/components/bt/esp_ble_audio/host/adapter/nimble/server.c
+index aa5d848272a..db660879786 100644
+--- a/components/bt/esp_ble_audio/host/adapter/nimble/server.c
++++ b/components/bt/esp_ble_audio/host/adapter/nimble/server.c
+@@ -198,3 +198,26 @@ int bt_le_nimble_gatts_access_cb_safe(uint16_t conn_handle, uint16_t attr_handle
+     bt_le_host_unlock();
+     return err;
+ }
++
++int bt_le_nimble_gatts_add_svcs(const struct ble_gatt_svc_def *svcs)
++{
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    return ble_gatts_add_dynamic_svcs(svcs);
++#else
++    int rc = ble_gatts_count_cfg(svcs);
++    if (rc) {
++        return rc;
++    }
++    return ble_gatts_add_svcs(svcs);
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
++}
++
++void bt_le_nimble_gatts_del_svc_all(const ble_uuid_t *uuid)
++{
++#if CONFIG_BT_NIMBLE_DYNAMIC_SERVICE
++    while (ble_gatts_delete_svc(uuid) == 0) {
++    }
++#else
++    ARG_UNUSED(uuid);
++#endif /* CONFIG_BT_NIMBLE_DYNAMIC_SERVICE */
++}
 diff --git a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c b/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c
 index d365f03fae1..f10fc081a40 100644
 --- a/components/bt/esp_ble_iso/host/adapter/nimble/gatt/gatt.db.c
@@ -1087,4 +1717,3 @@ index d41a74c9cc4..ea21e6f6356 100644
  /* For the app-facing api/ wrappers, which run on the application's own tasks:
   * acquire, or bail out with the caller's failure value so a task holding a lock
   * of its own never waits here indefinitely - that is the AB-BA edge that
- 
