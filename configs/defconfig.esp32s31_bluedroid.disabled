@@ -21,6 +21,7 @@ CONFIG_BT_BLE_ENABLED=y
 CONFIG_BT_BLE_50_FEATURES_SUPPORTED=y
 CONFIG_BT_BLE_FEAT_ISO_EN=y
 CONFIG_BT_BLE_FEAT_PERIODIC_ADV_SYNC_TRANSFER=y
+CONFIG_BT_BLE_FEAT_PERIODIC_ADV_ENH=y
 
 # Bluetooth Classic (BluetoothSerial / SPP) alongside BLE. The controller mode
 # is BLE-only by default on this target and BT_CLASSIC_ENABLED does not depend on
@@ -46,6 +47,7 @@ CONFIG_BTDM_CTRL_BR_EDR_MAX_SYNC_CONN=0
 CONFIG_BT_GATT_MAX_SR_PROFILES=32
 CONFIG_BT_GATT_MAX_SR_ATTRIBUTES=200
 CONFIG_BT_GATTC_NOTIF_REG_MAX=64
+CONFIG_BT_GATTC_MAX_CACHE_CHAR=128
 
 # Matter's Bluedroid BLE manager does not build for the S31 (Matter-over-Thread
 # calls ThreadStackMgr::OnCHIPoBLEAdvertisingStop, which does not exist, and it
