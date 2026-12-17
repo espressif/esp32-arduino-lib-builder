@@ -306,6 +306,14 @@ if [ "$IDF_TARGET" = "esp32" ]; then
 fi
 set -- $str
 for item; do
+	# CMake's WHOLE_ARCHIVE markers apply to the archives between them.
+	# Moving these to ld_flags separates them from those archives.
+	case "$item" in
+		-Wl,--whole-archive|-Wl,--no-whole-archive)
+			LD_LIBS+="$item "
+			continue
+			;;
+	esac
 	prefix="${item:0:1}"
 	if [ "$prefix" = "-" ]; then
 		if [ "${item:0:10}" != "-Wl,--Map=" ]; then
@@ -713,16 +721,6 @@ echo "        join(FRAMEWORK_DIR, \"cores\", board_config.get(\"build.core\"))" 
 echo "    ]," >> "$AR_PIOARDUINO_PY"
 echo "" >> "$AR_PIOARDUINO_PY"
 
-AR_LIBS="$LD_LIBS"
-PIOARDUINO_LIBS=""
-set -- $LD_LIBS
-for item; do
-	if [ "$PIOARDUINO_LIBS" != "" ]; then
-		PIOARDUINO_LIBS+=", "
-	fi
-	PIOARDUINO_LIBS+="\"$item\""
-done
-
 set -- $LD_LIB_FILES
 for item; do
 	cp "$item" "$AR_SDK/lib/"
@@ -730,20 +728,53 @@ done
 
 # C5 Matter: publish a suffixed archive and keep it out of the default link line
 # (Arduino IDE / PIO pick .wifi / .thread the same way as Zigbee ED / ZCZR).
-if [ -n "$MATTER_LIB_SUFFIX" ]; then
-	if [ -f "$AR_SDK/lib/libespressif__esp_matter.a" ]; then
-		mv -f "$AR_SDK/lib/libespressif__esp_matter.a" "$AR_SDK/lib/libespressif__esp_matter.${MATTER_LIB_SUFFIX}.a"
-		AR_LIBS=$(echo "$AR_LIBS" | sed -E 's/(^| )-lespressif__esp_matter( |$)/ /g' | tr -s ' ')
-		PIOARDUINO_LIBS=""
-		set -- $AR_LIBS
-		for item; do
-			if [ "$PIOARDUINO_LIBS" != "" ]; then
-				PIOARDUINO_LIBS+=", "
-			fi
-			PIOARDUINO_LIBS+="\"$item\""
-		done
-	fi
+exclude_default_matter=0
+if [ -n "$MATTER_LIB_SUFFIX" ] && [ -f "$AR_SDK/lib/libespressif__esp_matter.a" ]; then
+	mv -f "$AR_SDK/lib/libespressif__esp_matter.a" "$AR_SDK/lib/libespressif__esp_matter.${MATTER_LIB_SUFFIX}.a"
+	exclude_default_matter=1
 fi
+
+# Keep libespressif__esp-zigbee-lib.a in lib/ for opt-in Zigbee modes, but
+# omit it from the default link line so non-Zigbee sketches on Spinel-UART
+# targets do not whole-archive OpenThread Spinel constructors. Also drop
+# empty whole-archive pairs left behind when a wrapped archive was skipped.
+AR_LIBS=""
+pending_whole=0
+set -- $LD_LIBS
+for item; do
+	if [ "$item" = "-lespressif__esp-zigbee-lib" ]; then
+		continue
+	fi
+	if [ "$exclude_default_matter" = "1" ] && [ "$item" = "-lespressif__esp_matter" ]; then
+		continue
+	fi
+	if [ "$item" = "-Wl,--whole-archive" ]; then
+		pending_whole=1
+		continue
+	fi
+	if [ "$item" = "-Wl,--no-whole-archive" ]; then
+		if [ "$pending_whole" = "1" ]; then
+			pending_whole=0
+		else
+			AR_LIBS+="$item "
+		fi
+		continue
+	fi
+	if [ "$pending_whole" = "1" ]; then
+		AR_LIBS+="-Wl,--whole-archive "
+		pending_whole=0
+	fi
+	AR_LIBS+="$item "
+done
+
+PIOARDUINO_LIBS=""
+set -- $AR_LIBS
+for item; do
+	if [ "$PIOARDUINO_LIBS" != "" ]; then
+		PIOARDUINO_LIBS+=", "
+	fi
+	PIOARDUINO_LIBS+="\"$item\""
+done
 
 echo "    LIBPATH=[" >> "$AR_PIOARDUINO_PY"
 echo "        join($PIOARDUINO_SDK, \"lib\")," >> "$AR_PIOARDUINO_PY"
@@ -877,3 +908,16 @@ done;
 # Add IDF versions to sdkconfig
 echo "#define CONFIG_ARDUINO_IDF_COMMIT \"$IDF_COMMIT\"" >> "$AR_SDK/$MEMCONF/include/sdkconfig.h"
 echo "#define CONFIG_ARDUINO_IDF_BRANCH \"$IDF_BRANCH\"" >> "$AR_SDK/$MEMCONF/include/sdkconfig.h"
+
+# LP-core runtime archive and preprocessed linker script. Chips without
+# CONFIG_ULP_COPROC_TYPE_LP_CORE return success and write nothing.
+# ULP RISC-V does the same for S2 and S3, which keep both coprocessor types.
+export AR_SDK IDF_PATH IDF_TARGET MEMCONF TOOLCHAIN CHIP_VARIANT
+if ! bash "$PWD/tools/build-lp-core.sh"; then
+	echo "ERROR: LP core runtime build failed"
+	exit 1
+fi
+if ! bash "$PWD/tools/build-ulp-riscv.sh"; then
+	echo "ERROR: ULP RISC-V runtime build failed"
+	exit 1
+fi
