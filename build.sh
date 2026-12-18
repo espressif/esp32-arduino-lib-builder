@@ -378,7 +378,7 @@ else
     source ./tools/config.sh
 fi
 
-# Fixes we cannot wait for upstream on, see patches/idf/README.md.
+# Fixes we cannot wait for ESP-IDF on, see patches/idf/README.md.
 # Skip patches already present in the tree (--reverse --check works even on
 # shallow clones). Try a direct apply first: a patch can match an older IDF
 # revision even when merging against its newer base blob would conflict.
