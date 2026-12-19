@@ -378,11 +378,11 @@ else
     source ./tools/config.sh
 fi
 
-# Fixes we cannot wait for upstream on, see patches/idf/README.md.
+# Fixes we cannot wait for ESP-IDF on, see patches/idf/README.md.
 # Skip patches already present in the tree (--reverse --check works even on
-# shallow clones or when base blobs are absent), and use --3way for new/drifted
-# ones. Fail loudly on conflict: silently continuing would build (and validate)
-# a mix of patched and pristine sources.
+# shallow clones). Try a direct apply first: a patch can match an older IDF
+# revision even when merging against its newer base blob would conflict.
+# Fail loudly if both methods fail to avoid building a partially patched tree.
 for patch in "$AR_PATCHES"/idf/*.diff; do
     [ -e "$patch" ] || continue
     if git -C "$IDF_PATH" apply --reverse --check -q "$patch" 2>/dev/null; then
@@ -390,7 +390,8 @@ for patch in "$AR_PATCHES"/idf/*.diff; do
         continue
     fi
     echo "Applying $(basename "$patch") to $IDF_PATH..."
-    if ! git -C "$IDF_PATH" apply --3way "$patch"; then
+    if ! git -C "$IDF_PATH" apply --index "$patch" 2>/dev/null &&
+       ! git -C "$IDF_PATH" apply --3way "$patch"; then
         echo "ERROR: IDF patch $(basename "$patch") does not apply cleanly (check for conflict markers in $IDF_PATH); resolve them before building."
         exit 1
     fi
