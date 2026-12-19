@@ -3,8 +3,8 @@
 Every `*.diff` here is applied by `build.sh` right after the ESP-IDF tree is
 resolved: each patch is checked with `git apply --reverse --check` first (so
 rebuilds with `-s` and patches already merged upstream are skipped cleanly,
-even on shallow clones), and otherwise applied with `git apply --3way` from
-the root of `$IDF_PATH`.
+even on shallow clones). The build tries `git apply --index` from the root of
+`$IDF_PATH` and falls back to `git apply --3way` if the direct application fails.
 
 These are fixes the Arduino core needs before they reach the pinned ESP-IDF. Drop
 a file once the fix is merged and the pin moves; forgetting to is not fatal,
@@ -33,7 +33,8 @@ git diff > ../../../patches/idf/<name>.diff
 ```
 
 The patches are generated against the pinned commit, so they apply cleanly there.
-On a drifted tree they fall back to a three-way merge.
+Direct application also works on other revisions when the hunk context matches,
+even if a three-way merge against the patch's base would conflict.
 
 ## Error-propagation contract (for upstream review)
 
