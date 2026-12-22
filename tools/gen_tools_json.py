@@ -115,7 +115,8 @@ if __name__ == '__main__':
     out_path = args.out_path;
 
     # settings
-    arduino_tools = ["xtensa-esp-elf","xtensa-esp-elf-gdb","riscv32-esp-elf","riscv32-esp-elf-gdb","openocd-esp32"]
+    # esp32ulp-elf is the FSM assembler. It is not a gcc, so it keeps its IDF name.
+    arduino_tools = ["xtensa-esp-elf","xtensa-esp-elf-gdb","riscv32-esp-elf","riscv32-esp-elf-gdb","esp32ulp-elf","openocd-esp32"]
 
     # code start
     farray = {"packages":[{"platforms":[{"toolsDependencies":[]}],"tools":[]}]}
@@ -130,7 +131,7 @@ if __name__ == '__main__':
             continue
         tool_name = tool['name']
         tool_version = tool['versions'][0]['name']
-        if tool_name.endswith('-elf'):
+        if tool_name in ("xtensa-esp-elf", "riscv32-esp-elf"):
             tool_name += '-gcc'
         print('Found {0}, version: {1}'.format(tool_name, tool_version))
         
