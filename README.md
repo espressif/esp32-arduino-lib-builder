@@ -70,4 +70,6 @@ The slave's own `sdkconfig.defaults` and `sdkconfig.defaults.<target>` apply fir
 
 ### Documentation
 
+See [Known ESP-IDF issues](KNOWN_ISSUES.md) for limitations in the pinned upstream SDKs used by this builder, and for the ESP-IDF patches currently parked under `patches/idf/`.
+
 For more information about how to use the Library builder, please refer to this [Documentation page](https://docs.espressif.com/projects/arduino-esp32/en/latest/lib_builder.html?highlight=lib%20builder)

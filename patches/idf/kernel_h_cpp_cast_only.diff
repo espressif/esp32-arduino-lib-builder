@@ -1,0 +1,31 @@
+diff --git a/components/bt/esp_ble_iso/include/zephyr/kernel.h b/components/bt/esp_ble_iso/include/zephyr/kernel.h
+index 7aa9408fc68..a398dcbc7f6 100644
+--- a/components/bt/esp_ble_iso/include/zephyr/kernel.h
++++ b/components/bt/esp_ble_iso/include/zephyr/kernel.h
+@@ -78,7 +78,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
+     BT_LE_ASSERT(mutex);
+     BT_LE_ASSERT(mutex->handle);
+ 
+-    if (xSemaphoreTakeRecursive(mutex->handle, timeout) == pdTRUE) {
++    if (xSemaphoreTakeRecursive((SemaphoreHandle_t)mutex->handle, timeout) == pdTRUE) {
+         return 0;
+     }
+ 
+@@ -87,7 +87,7 @@ static inline int k_mutex_lock(struct k_mutex *mutex, uint32_t timeout)
+      * mutex so the caller's log makes wedge diagnosis a one-look job
+      * instead of a multi-task scavenger hunt.
+      */
+-    TaskHandle_t holder = xSemaphoreGetMutexHolder(mutex->handle);
++    TaskHandle_t holder = xSemaphoreGetMutexHolder((SemaphoreHandle_t)mutex->handle);
+     K_MUTEX_LOG_ERR("LockFail[self=%s][holder=%s]",
+                     pcTaskGetName(NULL),
+                     holder ? pcTaskGetName(holder) : "<none>");
+@@ -102,7 +102,7 @@ static inline int k_mutex_unlock(struct k_mutex *mutex)
+     BT_LE_ASSERT(mutex);
+     BT_LE_ASSERT(mutex->handle);
+ 
+-    if (xSemaphoreGiveRecursive(mutex->handle) != pdTRUE) {
++    if (xSemaphoreGiveRecursive((SemaphoreHandle_t)mutex->handle) != pdTRUE) {
+         K_MUTEX_LOG_ERR("UnlockFail");
+         return -EIO;
+     }
